@@ -641,6 +641,7 @@ class ResearchLoop:
             draft = plan_with_model(
                 task, plan, self._llm, language=self._language,
                 required_topics=explicit_topics(task) if self._requires_live_evidence else (),
+                site=banks[0] if banks else None,
             )
         self._banks_by_goal = {}
         if routed:
@@ -795,7 +796,10 @@ class ResearchLoop:
             provided_page=self._provided_page,
             preferred_link_terms=(LOAN_TERMS if self._loan_query else _DEPOSIT_TERMS if self._deposit_query else None),
             require_preferred_link=self._loan_query,
-            min_hops=1,
+            # A homepage rarely answers a question, so a resolve there is not
+            # trusted -- except for a page the user supplied (it IS the page to
+            # read) and a verified live rate table (see the navigator).
+            min_hops=0 if self._provided_page else 1,
             **scope,
         )
 
@@ -949,6 +953,13 @@ class ResearchLoop:
             return
         if nav.status == "blocked":
             logger.info("extraction fallback skipped for %s: the site blocked the run",
+                        sub_goal.id)
+            return
+        if nav.status == "error":
+            # Navigation only ends in "error" when the model could not be
+            # reached; asking the same model again just spends another call
+            # (and on a spent quota, another failure) to learn nothing.
+            logger.info("extraction fallback skipped for %s: the model is unavailable",
                         sub_goal.id)
             return
         reserved = int(self._compose and not self._multi_bank)

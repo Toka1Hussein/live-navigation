@@ -16,6 +16,9 @@ class Bank:
     homepage: str
     aliases: tuple[str, ...]
     localized_homepages: dict[str, str] = field(default_factory=dict, hash=False)
+    # "bank" for a commercial bank, "central_bank" for the regulator. The
+    # planner uses it so it never asks a central bank about "its products".
+    kind: str = "bank"
 
     @property
     def domain(self) -> str:
@@ -34,7 +37,7 @@ def _load_banks() -> tuple[Bank, ...]:
     entries = json.loads(Path(__file__).with_name("bank_sites.json").read_text(encoding="utf-8"))
     return tuple(
         Bank(entry["name"], entry["homepage"], tuple(entry["aliases"]),
-             entry.get("localized_homepages", {}))
+             entry.get("localized_homepages", {}), entry.get("kind", "bank"))
         for entry in entries
     )
 

@@ -68,7 +68,7 @@
   },
   {
     "name": "Arab African International Bank",
-    "homepage": "https://www.aaib.com/",
+    "homepage": "https://www.aaib.com/eg",
     "aliases": [
       "arab african international bank",
       "arab african internaional bank",
@@ -439,7 +439,7 @@
   },
   {
     "name": "Citibank Egypt",
-    "homepage": "https://www.citibank.com/eg/",
+    "homepage": "https://www.citibank.com/icg/sa/emea/egypt/",
     "aliases": [
       "citibank",
       "citibank egypt",
@@ -501,6 +501,7 @@
       "البنك المركزي",
       "البنك المركزى",
       "المركزي المصري"
-    ]
+    ],
+    "kind": "central_bank"
   }
 ]

@@ -531,6 +531,12 @@ class Fetcher:
             "robots_blocked": 0,
             "browser_retries": 0,
             "browser_timeouts": 0,
+            # Pages a site's bot protection refused (403/429 or a WAF page),
+            # and how many of those a real browser then opened normally.
+            "blocked": 0,
+            "unblocked_by_browser": 0,
+            # Pages a browser reached after the plain request got no answer.
+            "browser_after_request_failure": 0,
         }
         # Seconds, so a slow run can be attributed without a stopwatch.
         self._timing = {
@@ -753,7 +759,11 @@ class Fetcher:
     ) -> tuple[PageDict, int]:
         response, error = self._get_with_retry(url, timing)
         if response is None:
-            return self._failure(requested, url, 0, error or "unknown fetch error"), 0
+            # No HTTP answer at all (timeout, connection reset, TLS error).
+            # Some bank sites answer a browser but not the plain HTTP client
+            # (FABMISR times out, ABK-Egypt resets the connection), so give
+            # the page one browser load before calling it failed.
+            return self._browser_after_request_failure(requested, url, error or "unknown fetch error")
 
         read_started = time.perf_counter()
         try:
@@ -777,6 +787,12 @@ class Fetcher:
         kind = self._classify(header, content)
 
         if status >= 400:
+            if status in config.BROWSER_RETRY_STATUS and kind != "pdf":
+                # Usually a bot wall refusing the plain HTTP client, not a
+                # missing page. A real browser that runs the site's own
+                # JavaScript is often let through; if it is not, the page is
+                # reported as blocked rather than retried again.
+                return self._retry_blocked_in_browser(requested, final_url, status, f"HTTP {status}")
             return (
                 self._failure(requested, final_url, status, f"HTTP {status}", content_type=kind),
                 0,
@@ -828,6 +844,9 @@ class Fetcher:
         link_started = time.perf_counter()
         links = extract_links(raw_html, final_url, language=self.language, allowed_domain=self.allowed_domain)
         timing.link_extract_s += time.perf_counter() - link_started
+        block = block_reason(text, len(links))
+        if block is not None:
+            return self._retry_blocked_in_browser(requested, final_url, status, block)
         raw_html, text, link_count, render_mode = self._maybe_escalate(
             final_url, raw_html, text, len(links)
         )
@@ -849,10 +868,102 @@ class Fetcher:
         )
 
     # -- render escalation -------------------------------------------------
+    def _browser_after_request_failure(
+        self, requested: str, url: str, error: str
+    ) -> tuple[PageDict, int]:
+        """One browser load for a page the HTTP client could not reach at all."""
+        if not self._allow_browser or url in self._failed_renders or urlsplit(url).path.lower().endswith(".pdf"):
+            return self._failure(requested, url, 0, error), 0
+        logger.info("plain request failed for %s (%s) -- trying once in a real browser", url, error)
+        self._stats["escalations"] += 1
+        rendered, browser_error, render_mode = self._render_with_fallbacks(url)
+        if rendered is None:
+            self._failed_renders.add(url)
+            return self._failure(requested, url, 0, f"{error}; browser: {browser_error}"), 0
+        text = html_to_text(rendered)
+        links = extract_links(rendered, url, language=self.language, allowed_domain=self.allowed_domain)
+        block = block_reason(text, len(links))
+        if block is not None:
+            self._stats["blocked"] += 1
+            return (
+                self._failure(requested, url, 0, f"{BLOCKED_ERROR_PREFIX} {error}; browser: {block}",
+                              content_type="html"),
+                0,
+            )
+        self._stats["escalations_helped"] += 1
+        self._stats["browser_after_request_failure"] += 1
+        logger.info("real browser reached %s after the plain request failed (links=%d text=%d)",
+                    url, len(links), len(text))
+        return (
+            PageDict(
+                url=url, requested_url=requested, status=200, ok=True, content_type="html",
+                raw_html=rendered, text=text, fetched_at=_now(), render_mode=render_mode, error=None,
+            ),
+            len(links),
+        )
+
+    def _retry_blocked_in_browser(
+        self, requested: str, url: str, status: int, reason: str
+    ) -> tuple[PageDict, int]:
+        """Open a page the site's protection refused once in a real browser.
+
+        Bot walls such as F5 and Imperva/Incapsula refuse the plain HTTP client
+        but let a normal browser through after it runs their JavaScript. That
+        is the only thing tried here: one ordinary page load. If the browser is
+        refused too, or is shown a CAPTCHA, the page comes back as blocked
+        (``ok=False``, error starting with :data:`BLOCKED_ERROR_PREFIX`) so the
+        navigator stops instead of hammering a site that has flagged us.
+        """
+        self._stats["blocked"] += 1
+        detail = reason
+        if self._allow_browser and url not in self._failed_renders:
+            logger.info("site protection refused %s (%s) -- trying once in a real browser", url, reason)
+            self._stats["escalations"] += 1
+            rendered, error, render_mode = self._render_with_fallbacks(url)
+            if rendered is None:
+                self._failed_renders.add(url)
+                detail = f"{reason}; browser: {error}"
+            else:
+                text = html_to_text(rendered)
+                links = extract_links(rendered, url, language=self.language, allowed_domain=self.allowed_domain)
+                still_blocked = block_reason(text, len(links))
+                if still_blocked is None:
+                    self._stats["escalations_helped"] += 1
+                    self._stats["unblocked_by_browser"] += 1
+                    logger.info("real browser was let through at %s (links=%d text=%d)", url, len(links), len(text))
+                    return (
+                        PageDict(
+                            url=url,
+                            requested_url=requested,
+                            status=200,
+                            ok=True,
+                            content_type="html",
+                            raw_html=rendered,
+                            text=text,
+                            fetched_at=_now(),
+                            render_mode=render_mode,
+                            error=None,
+                        ),
+                        len(links),
+                    )
+                detail = f"{reason}; browser: {still_blocked}"
+        elif not self._allow_browser:
+            if reason.startswith("HTTP ") and status != 429:
+                # A bare 403/401 with no second opinion from a browser may be
+                # an ordinary forbidden page, so keep the old behaviour (one
+                # failed link, navigation goes on) instead of stopping the run.
+                return self._failure(requested, url, status, reason, content_type="html"), 0
+            detail = f"{reason}; browser rendering disabled"
+        logger.warning("blocked by site protection: %s (%s)", url, detail)
+        return (
+            self._failure(requested, url, status, f"{BLOCKED_ERROR_PREFIX} {detail}", content_type="html"),
+            0,
+        )
+
     def _maybe_escalate(
         self, url: str, raw_html: str, text: str, link_count: int
     ) -> tuple[str, str, int, RenderMode]:
-        if is_access_denied(text, link_count):
+        if block_reason(text, link_count) is not None:
             return raw_html, text, link_count, "requests"
 
         reason = escalation_reason(raw_html, text, link_count)
@@ -1006,165 +1117,197 @@ class Fetcher:
                 else:
                     return None, "Playwright could not start Chrome, Edge, or bundled Chromium."
 
-                # Total time budget for all attempts
-                total_started = time.monotonic()
-                last_error: str | None = None
-
-                for attempt in range(self._browser_max_attempts):
-                    attempt_started = time.monotonic()
-                    # Check total time budget
-                    elapsed_total_ms = (time.monotonic() - total_started) * 1000
-                    if elapsed_total_ms >= self._browser_max_total_ms:
-                        return None, f"browser total time budget exceeded ({self._browser_max_total_ms}ms)"
-
-                    remaining_budget_ms = self._browser_max_total_ms - elapsed_total_ms
-                    attempt_timeout_ms = min(self._browser_per_attempt_timeout_ms, int(remaining_budget_ms))
-
+                def relaunch_if_closed(current):
+                    """Start a browser again only if the old one is gone, same channel."""
                     try:
-                        context = browser.new_context(
-                            accept_downloads=False,
-                            service_workers="block",
-                            viewport={"width": 1280, "height": 720},
-                        )
-                        page = context.new_page()
+                        if current.is_connected():
+                            return current
+                    except Exception:
+                        pass
+                    try:
+                        current.close()
+                    except Exception:
+                        pass
+                    return driver.chromium.launch(
+                        headless=True, timeout=int(self._browser_per_attempt_timeout_ms), **launch_options,
+                    )
 
-                        # Diagnostics collection
-                        console_logs: list[str] = []
-                        failed_requests: list[dict[str, Any]] = []
-                        page_errors: list[str] = []
+                try:
+                    # Total time budget for all attempts
+                    total_started = time.monotonic()
+                    last_error: str | None = None
 
-                        def on_console(msg):
-                            if msg.type in ("error", "warning", "log"):
-                                console_logs.append(f"[{msg.type}] {msg.text}")
+                    for attempt in range(self._browser_max_attempts):
+                        attempt_started = time.monotonic()
+                        # Check total time budget
+                        elapsed_total_ms = (time.monotonic() - total_started) * 1000
+                        if elapsed_total_ms >= self._browser_max_total_ms:
+                            return None, f"browser total time budget exceeded ({self._browser_max_total_ms}ms)"
 
-                        def on_request_failed(request):
-                            failed_requests.append({
-                                "url": request.url,
-                                "resource_type": request.resource_type,
-                                "failure": str(request.failure) if request.failure else "unknown",
-                            })
+                        remaining_budget_ms = self._browser_max_total_ms - elapsed_total_ms
+                        attempt_timeout_ms = min(self._browser_per_attempt_timeout_ms, int(remaining_budget_ms))
 
-                        def on_page_error(error):
-                            page_errors.append(str(error))
-
-                        page.on("console", on_console)
-                        page.on("requestfailed", on_request_failed)
-                        page.on("pageerror", on_page_error)
-
-                        exploring = False
-
-                        def keep_navigation_in_scope(route):
-                            request = route.request
-                            if menu_links is not None and request.method not in {"GET", "HEAD"}:
-                                route.abort()
-                            elif request.is_navigation_request() and (exploring or not in_scope(request.url)):
-                                route.abort()
-                            else:
-                                route.continue_()
-
-                        page.route("**/*", keep_navigation_in_scope)
-
-                        # Navigate with adaptive wait strategy
+                        context = None
                         try:
-                            response = page.goto(
-                                url,
-                                wait_until="commit",
-                                timeout=attempt_timeout_ms,
+                            context = browser.new_context(
+                                accept_downloads=False,
+                                service_workers="block",
+                                viewport={"width": 1280, "height": 720},
                             )
-                        except PlaywrightTimeout:
-                            last_error = f"browser navigation timed out before document commit (attempt {attempt + 1}/{self._browser_max_attempts})"
-                            logger.info("%s for %s", last_error, url)
-                            self._stats["browser_timeouts"] += 1
-                            browser.close()
-                            browser = driver.chromium.launch(headless=True, timeout=int(self._browser_per_attempt_timeout_ms))
-                            continue
+                            page = context.new_page()
 
-                        if response is not None and response.status >= 400:
-                            last_error = f"browser returned HTTP {response.status}"
-                            browser.close()
-                            break
+                            # Diagnostics collection
+                            console_logs: list[str] = []
+                            failed_requests: list[dict[str, Any]] = []
+                            page_errors: list[str] = []
 
-                        if not in_scope(page.url):
-                            last_error = "browser left bank scope"
-                            browser.close()
-                            break
+                            def on_console(msg):
+                                if msg.type in ("error", "warning", "log"):
+                                    console_logs.append(f"[{msg.type}] {msg.text}")
 
-                        # Check for hash routing (SPA client-side navigation)
-                        has_hash_route = urlsplit(url).fragment.startswith("/")
+                            def on_request_failed(request):
+                                failed_requests.append({
+                                    "url": request.url,
+                                    "resource_type": request.resource_type,
+                                    "failure": str(request.failure) if request.failure else "unknown",
+                                })
 
-                        # For SPA/hash routes, wait for network idle to let client-side content load
-                        if has_hash_route:
+                            def on_page_error(error):
+                                page_errors.append(str(error))
+
+                            page.on("console", on_console)
+                            page.on("requestfailed", on_request_failed)
+                            page.on("pageerror", on_page_error)
+                            # Registered before goto so the page's first data
+                            # requests are counted too.
+                            inflight = self._track_data_requests(page)
+
+                            exploring = False
+
+                            def keep_navigation_in_scope(route):
+                                request = route.request
+                                if request.is_navigation_request() and (exploring or not in_scope(request.url)):
+                                    route.abort()
+                                elif exploring and request.method not in {"GET", "HEAD"}:
+                                    # Only while hovering/clicking menus: a click
+                                    # must never submit anything. During the normal
+                                    # page load the site's own POSTs are allowed --
+                                    # NBE loads its content through a POST to
+                                    # CallMW.aspx, and blocking it left the page empty.
+                                    route.abort()
+                                else:
+                                    route.continue_()
+
+                            page.route("**/*", keep_navigation_in_scope)
+
+                            # Navigate with adaptive wait strategy
                             try:
-                                page.wait_for_load_state("networkidle", timeout=5000)
+                                response = page.goto(
+                                    url,
+                                    wait_until="commit",
+                                    timeout=attempt_timeout_ms,
+                                )
                             except PlaywrightTimeout:
-                                logger.debug("networkidle timeout for hash route %s, continuing", url)
+                                last_error = f"browser navigation timed out before document commit (attempt {attempt + 1}/{self._browser_max_attempts})"
+                                logger.info("%s for %s", last_error, url)
+                                self._stats["browser_timeouts"] += 1
+                                continue
 
-                        # Adaptive DOM readiness check
-                        html, readiness_error = self._wait_for_content_ready(
-                            page, url, menu_links, attempt_timeout_ms, in_scope, failures={}
-                        )
+                            if response is not None and response.status >= 400:
+                                last_error = f"browser returned HTTP {response.status}"
+                                break
 
-                        if html is None:
-                            last_error = readiness_error or f"content readiness check failed (attempt {attempt + 1})"
-                            logger.info("%s for %s", last_error, url)
-                            browser.close()
-                            self._stats["browser_retries"] += 1
-                            # Small delay before retry
-                            time.sleep(1.0)
-                            browser = driver.chromium.launch(headless=True, timeout=int(self._browser_per_attempt_timeout_ms))
-                            continue
+                            if not in_scope(page.url):
+                                last_error = "browser left bank scope"
+                                break
 
-                        # Success - capture diagnostics if enabled
-                        if diag_dir:
-                            self._save_browser_diagnostics(
-                                diag_dir, page, url, attempt, console_logs, failed_requests, page_errors
+                            # Check for hash routing (SPA client-side navigation)
+                            has_hash_route = urlsplit(url).fragment.startswith("/")
+
+                            # For SPA/hash routes, wait for network idle to let client-side content load
+                            if has_hash_route:
+                                try:
+                                    page.wait_for_load_state("networkidle", timeout=5000)
+                                except PlaywrightTimeout:
+                                    logger.debug("networkidle timeout for hash route %s, continuing", url)
+
+                            # Adaptive DOM readiness check
+                            html, readiness_error = self._wait_for_content_ready(
+                                page, url, menu_links, attempt_timeout_ms, in_scope, failures={},
+                                inflight=inflight,
                             )
 
-                        if menu_links is not None:
-                            initial_links = extract_links(html, page.url, language=self.language, allowed_domain=self.allowed_domain)
-                            if not is_access_denied(html_to_text(html), len(initial_links)):
-                                exploring = True
-                                menu_links.extend(self._discover_browser_menu_links(page, page.url, PlaywrightError))
+                            if html is None:
+                                last_error = readiness_error or f"content readiness check failed (attempt {attempt + 1})"
+                                logger.info("%s for %s", last_error, url)
+                                self._stats["browser_retries"] += 1
+                                # Small delay before retry
+                                time.sleep(1.0)
+                                continue
 
-                        if len(html.encode("utf-8")) > config.MAX_CONTENT_BYTES:
-                            return None, "rendered page exceeds the response limit"
+                            # Success - capture diagnostics if enabled
+                            if diag_dir:
+                                self._save_browser_diagnostics(
+                                    diag_dir, page, url, attempt, console_logs, failed_requests, page_errors
+                                )
 
-                        self._timing["browser_render_s"] += time.monotonic() - attempt_started
-                        return html, None
+                            if menu_links is not None:
+                                initial_links = extract_links(html, page.url, language=self.language, allowed_domain=self.allowed_domain)
+                                if not is_access_denied(html_to_text(html), len(initial_links)):
+                                    exploring = True
+                                    menu_links.extend(self._discover_browser_menu_links(page, page.url, PlaywrightError))
 
-                    except PlaywrightError as exc:
-                        last_error = f"playwright error on attempt {attempt + 1}: {exc}"
-                        logger.warning("%s for %s", last_error, url)
-                        self._stats["browser_retries"] += 1
-                        time.sleep(1.0)
-                    except Exception as exc:
-                        last_error = f"unexpected error on attempt {attempt + 1}: {exc}"
-                        logger.exception("Unexpected error rendering %s", url)
-                        self._stats["browser_retries"] += 1
-                        time.sleep(1.0)
-                    finally:
+                            if len(html.encode("utf-8")) > config.MAX_CONTENT_BYTES:
+                                return None, "rendered page exceeds the response limit"
+
+                            self._timing["browser_render_s"] += time.monotonic() - attempt_started
+                            return html, None
+
+                        except PlaywrightError as exc:
+                            last_error = f"playwright error on attempt {attempt + 1}: {exc}"
+                            logger.warning("%s for %s", last_error, url)
+                            self._stats["browser_retries"] += 1
+                            time.sleep(1.0)
+                            browser = relaunch_if_closed(browser)
+                        except Exception as exc:
+                            last_error = f"unexpected error on attempt {attempt + 1}: {exc}"
+                            logger.exception("Unexpected error rendering %s", url)
+                            self._stats["browser_retries"] += 1
+                            time.sleep(1.0)
+                            browser = relaunch_if_closed(browser)
+                        finally:
+                            # Close this attempt's context only. Closing the
+                            # browser here used to shut the one just relaunched
+                            # for the next attempt, so every retry failed with
+                            # "Target page, context or browser has been closed".
+                            if context is not None:
+                                try:
+                                    context.close()
+                                except Exception:
+                                    pass
+
+                    # All attempts exhausted
+                    if diag_dir and last_error:
+                        # Save failure diagnostics
                         try:
-                            browser.close()
+                            import json
+                            failure_info = {
+                                "url": url,
+                                "attempts": self._browser_max_attempts,
+                                "last_error": last_error,
+                                "total_time_ms": int((time.monotonic() - total_started) * 1000),
+                            }
+                            failure_path = diag_dir / f"failure_{int(time.time() * 1000)}.json"
+                            failure_path.write_text(json.dumps(failure_info, indent=2))
                         except Exception:
                             pass
 
-                # All attempts exhausted
-                if diag_dir and last_error:
-                    # Save failure diagnostics
+                    return None, last_error or f"browser rendering failed after {self._browser_max_attempts} attempts"
+                finally:
                     try:
-                        import json
-                        failure_info = {
-                            "url": url,
-                            "attempts": self._browser_max_attempts,
-                            "last_error": last_error,
-                            "total_time_ms": int((time.monotonic() - total_started) * 1000),
-                        }
-                        failure_path = diag_dir / f"failure_{int(time.time() * 1000)}.json"
-                        failure_path.write_text(json.dumps(failure_info, indent=2))
+                        browser.close()
                     except Exception:
                         pass
-
-                return None, last_error or f"browser rendering failed after {self._browser_max_attempts} attempts"
 
         except Exception as exc:
             return None, f"playwright error: {exc}"
@@ -1177,6 +1320,7 @@ class Fetcher:
         timeout_ms: int,
         in_scope_fn,
         failures: dict[str, int],
+        inflight: set[Any] | None = None,
     ) -> tuple[str | None, str | None]:
         """Wait for page content to be ready using adaptive checks.
 
@@ -1265,15 +1409,6 @@ class Fetcher:
             }""",
         ))
 
-        # 6. Lazy-loaded images/content: wait for network idle-ish
-        readiness_checks.append((
-            "network_settled",
-            """() => {
-                // Check if there are pending fetch/XHR requests that might load content
-                return !window.__bm_pending_requests || window.__bm_pending_requests === 0;
-            }""",
-        ))
-
         # 7. General content: links or meaningful text
         readiness_checks.append((
             "general_content",
@@ -1290,47 +1425,44 @@ class Fetcher:
             })""",
         ))
 
-        # Track network requests for lazy loading detection
-        page.evaluate("""() => {
-            window.__bm_pending_requests = 0;
-            const originalFetch = window.fetch;
-            window.fetch = function(...args) {
-                window.__bm_pending_requests++;
-                return originalFetch.apply(this, args).finally(() => window.__bm_pending_requests--);
-            };
-            const originalXHR = window.XMLHttpRequest;
-            window.XMLHttpRequest = function() {
-                const xhr = new originalXHR();
-                const originalOpen = xhr.open;
-                xhr.open = function(...args) {
-                    window.__bm_pending_requests++;
-                    return originalOpen.apply(this, args);
-                };
-                const originalSend = xhr.send;
-                xhr.send = function(...args) {
-                    const originalOnLoadEnd = xhr.onloadend;
-                    xhr.onloadend = function(...args) {
-                        window.__bm_pending_requests--;
-                        if (originalOnLoadEnd) originalOnLoadEnd.apply(this, args);
-                    };
-                    return originalSend.apply(this, args);
-                };
-                return xhr;
-            };
-        }""")
+        # Run the checks. They used to run one after another, each waiting up
+        # to its own timeout even when the page was already complete -- the
+        # shadow-DOM and iframe checks time out on almost every bank page, so
+        # every render paid several seconds for nothing. Now:
+        #   * a page-specific check (exchange-rate rows) still has to pass on
+        #     its own, because it is what that page is for;
+        #   * every generic check is folded into ONE wait that ends as soon as
+        #     ANY of them is true.
+        started = time.monotonic()
+        required = [(n, c) for n, c in readiness_checks if n == "exchange_rates"]
+        generic = [(n, c) for n, c in readiness_checks if n != "exchange_rates"]
 
-        # Run readiness checks with adaptive timeout
-        per_check_timeout = max(1000, timeout_ms // max(len(readiness_checks), 1))
-
-        for check_name, check_script in readiness_checks:
+        for check_name, check_script in required:
             try:
-                page.wait_for_function(
-                    check_script, arg=menu_links is not None, timeout=per_check_timeout,
-                )
+                page.wait_for_function(check_script, arg=menu_links is not None, timeout=max(1000, timeout_ms // 2))
                 logger.debug("Readiness check '%s' passed for %s", check_name, url)
             except PlaywrightTimeout:
                 logger.debug("Readiness check '%s' timed out for %s", check_name, url)
-                # Continue to next check - don't fail immediately
+
+        if generic:
+            combined = (
+                "(arg) => [" + ", ".join(f"({c})" for _, c in generic) + "]"
+                ".some(check => { try { return Boolean(check(arg)); } catch (e) { return false; } })"
+            )
+            remaining = int(timeout_ms - (time.monotonic() - started) * 1000)
+            try:
+                page.wait_for_function(combined, arg=menu_links is not None, timeout=max(1000, remaining))
+                logger.debug("Readiness: page content ready for %s", url)
+            except PlaywrightTimeout:
+                logger.debug("Readiness: no generic check passed for %s; using the page as it is", url)
+
+        # Lazy-loaded content: wait briefly for the page's own data requests
+        # to finish. Counted from Playwright's network events in Python -- the
+        # old version replaced window.XMLHttpRequest/fetch inside the page,
+        # which broke sites that rely on XMLHttpRequest.DONE, instanceof or
+        # their own onloadend handlers (NBE among them).
+        if inflight is not None:
+            self._wait_for_network_settled(page, inflight, max_wait_ms=min(3000, timeout_ms))
 
         # Final check: get the HTML
         if not in_scope_fn(page.url):
@@ -1338,6 +1470,43 @@ class Fetcher:
 
         html = page.content()
         return html, None
+
+    @staticmethod
+    def _wait_for_network_settled(page: Any, inflight: set[Any], *, max_wait_ms: int, quiet_ms: int = 500) -> bool:
+        """Wait until no data request has been pending for ``quiet_ms``.
+
+        Returns True if the network went quiet, False if ``max_wait_ms`` ran
+        out first (long-polling, chat widgets). Either way the caller goes on.
+        """
+        deadline = time.monotonic() + max_wait_ms / 1000
+        quiet_since: float | None = None
+        while time.monotonic() < deadline:
+            if inflight:
+                quiet_since = None
+            elif quiet_since is None:
+                quiet_since = time.monotonic()
+            elif (time.monotonic() - quiet_since) * 1000 >= quiet_ms:
+                return True
+            # Sleeping through Playwright lets it dispatch the network events.
+            page.wait_for_timeout(100)
+        return False
+
+    @staticmethod
+    def _track_data_requests(page: Any) -> set[Any]:
+        """Live set of the page's pending document/XHR/fetch requests."""
+        inflight: set[Any] = set()
+
+        def started(request):
+            if request.resource_type in {"xhr", "fetch", "document"}:
+                inflight.add(request)
+
+        def ended(request):
+            inflight.discard(request)
+
+        page.on("request", started)
+        page.on("requestfinished", ended)
+        page.on("requestfailed", ended)
+        return inflight
 
     def _save_browser_diagnostics(
         self,
@@ -1527,10 +1696,38 @@ class Fetcher:
         )
 
 
+BLOCKED_ERROR_PREFIX = "blocked by site protection:"
+
+
 def is_access_denied(text: str, link_count: int) -> bool:
     return link_count <= config.WAF_MAX_LINKS and any(
         marker in text.lower() for marker in config.WAF_BLOCK_MARKERS
     )
+
+
+def is_captcha_page(text: str, link_count: int) -> bool:
+    """A page whose visible content is a human check (CAPTCHA).
+
+    ``text`` is the rendered visible text (scripts removed), so a normal page
+    that merely loads a reCAPTCHA script for a contact form does not match.
+    """
+    return link_count <= config.WAF_MAX_LINKS and any(
+        marker in text.lower() for marker in config.CAPTCHA_MARKERS
+    )
+
+
+def block_reason(text: str, link_count: int) -> str | None:
+    """Why this page is a refusal rather than content, or None if it is content."""
+    if is_access_denied(text, link_count):
+        return "WAF block page"
+    if is_captcha_page(text, link_count):
+        return "CAPTCHA (not attempted)"
+    return None
+
+
+def is_blocked_result(page: PageDict) -> bool:
+    """True for a fetch the site's bot protection refused (see _retry_blocked_in_browser)."""
+    return not page.get("ok") and str(page.get("error") or "").startswith(BLOCKED_ERROR_PREFIX)
 
 
 def is_exchange_rate_page(url: str) -> bool:

@@ -58,7 +58,7 @@ from agent.trail_log import StepLogger
 from agent.rag_integration import index_page, retrieve_for_sub_goal
 from browsing.extract_links import alias_key, canonical_key, extract_links, normalize_url
 from browsing import config as browsing_config
-from browsing.fetcher import Fetcher, PageDict, is_access_denied
+from browsing.fetcher import Fetcher, PageDict, is_access_denied, is_blocked_result
 
 logger = logging.getLogger(__name__)
 
@@ -333,7 +333,7 @@ class Navigator:
             # matters.
             nav_link_extract_s += time.perf_counter() - link_started
 
-            if page["ok"] and self._looks_blocked(page, len(links)):
+            if is_blocked_result(page) or (page["ok"] and self._looks_blocked(page, len(links))):
                 # Continuing would hammer a WAF that has already flagged us,
                 # which is how a run becomes a ban. Stop the whole navigation.
                 step = self._make_step(
@@ -383,7 +383,10 @@ class Navigator:
             trail.append(step)
             self._log.emit("step", **step.to_dict())
 
-            if resolved and hops_used >= self._min_hops:
+            # A rate table that was read and checked row by row (exchange
+            # rates on a homepage, as the CBE and several banks publish them)
+            # is the answer wherever it appears.
+            if resolved and (hops_used >= self._min_hops or verdict.get("live_exchange_table")):
                 return self._finish(
                     "resolved", page, trail, pages_fetched, hops_used,
                     verdict.get("extracted") or {}, sub_goal, run_started=run_started, nav_link_extract_s=nav_link_extract_s,

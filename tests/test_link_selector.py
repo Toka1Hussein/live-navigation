@@ -217,8 +217,11 @@ class TestPrompt:
     def test_budget_and_trail_are_included(self):
         context = SelectionContext(hop=1, pages_fetched=2, current_url=PAGE_A, trail=["start -> /"])
         prompt = build_prompt("goal", [make_candidate("/x")], context)
-        assert "Hop 2 of 5" in prompt
-        assert "2 of 15 pages used" in prompt
+        # Read from config: the caps were raised (5 -> MAX_HOPS, 15 -> MAX_PAGES)
+        # and a hard-coded number here broke on every retune.
+        from agent import config
+        assert f"Hop 2 of {config.MAX_HOPS}" in prompt
+        assert f"2 of {config.MAX_PAGES} pages used" in prompt
         assert "start -> /" in prompt
 
 

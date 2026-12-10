@@ -220,7 +220,9 @@ def create_app(
 
     @app.get("/")
     def index() -> FileResponse:
-        return FileResponse(FRONTEND)
+        # no-cache: the browser re-checks the page on every load, so a new
+        # frontend/index.html shows up without a hard refresh.
+        return FileResponse(FRONTEND, headers={"Cache-Control": "no-cache"})
 
     return app
 

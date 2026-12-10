@@ -229,5 +229,32 @@ WAF_BLOCK_MARKERS: tuple[str, ...] = (
     "the requested url was rejected",
     "your support id is",
     "access denied",
+    # QNB Egypt's block page: "Application Error ... Please contact QNB
+    # Customer Service ... Your EVENT ID is: <number>". Returned to real
+    # browsers too, so it must be recognised as a block, not as content.
+    "your event id is",
+    "رقم الدخول الخاص بك",
+    # Imperva/Incapsula and Cloudflare block or challenge pages.
+    "request unsuccessful. incapsula incident id",
+    "attention required! | cloudflare",
+    "checking your browser before accessing",
 )
 WAF_MAX_LINKS = 5
+
+# Interactive human checks. When one of these is what the *visible* page says,
+# the page is blocked for this agent and is reported as blocked. The agent does
+# not try to solve or get around a CAPTCHA. Matched against visible text only:
+# many normal bank pages load a reCAPTCHA script for their contact forms.
+CAPTCHA_MARKERS: tuple[str, ...] = (
+    "verify you are human",
+    "verify that you are human",
+    "i'm not a robot",
+    "please complete the security check",
+    "are you a robot",
+    "تحقق من أنك لست روبوت",
+)
+
+# HTTP statuses that usually mean "a bot wall refused this client" rather than
+# "the page does not exist". On these the page is re-tried once in a real
+# browser (which runs the site's normal JavaScript) before giving up.
+BROWSER_RETRY_STATUS: frozenset[int] = frozenset({401, 403, 429})

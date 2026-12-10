@@ -638,19 +638,23 @@ class TestWorkTimingIsAttributed:
             fetcher.fetch(PAGE)
         assert "parse_ms=" in caplog.text
         assert "pdf_ms=" in caplog.text
-def test_access_denied_page_is_not_retried_in_playwright(monkeypatch):
+def test_access_denied_page_is_retried_once_in_playwright(monkeypatch):
+    # Changed on purpose: a WAF page is now given one real-browser load, and
+    # reported as blocked (ok=False) when the browser is refused too.
     fetcher, _ = make_fetcher({
         PAGE: html_response(PAGE, "<h1>Access Denied</h1>"),
     }, allow_playwright=True)
+    calls = []
 
-    def unexpected_render(_):
-        pytest.fail("Playwright should not reopen an access-denied page")
+    def still_denied(url, menu_links=None):
+        calls.append(url)
+        return "<html><body><h1>Access Denied</h1></body></html>", None
 
-    monkeypatch.setattr(fetcher, "_render_with_playwright", unexpected_render)
+    monkeypatch.setattr(fetcher, "_render_with_playwright", still_denied)
     result = fetcher.fetch(PAGE)
-    assert result["status"] == 200
-    assert result["render_mode"] == "requests"
-    assert "Access Denied" in result["text"]
+    assert calls == [PAGE]
+    assert result["ok"] is False
+    assert result["error"].startswith("blocked by site protection:")
 
 @pytest.mark.parametrize("channel, expected", [
     ("auto", ["chrome", "msedge"]),

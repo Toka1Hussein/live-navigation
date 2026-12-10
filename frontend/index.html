@@ -143,6 +143,15 @@
   .plan-why b { color:var(--ink); font-weight:600; }
   .budget { margin-top:12px; padding-top:11px; border-top:1px solid var(--line-soft);
             font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  /* --- timing ---------------------------------------------------------- */
+  .t-clock { font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums;
+             margin:0 0 8px; direction:ltr; text-align:start; }
+  .t-clock b { color:var(--ink); font-weight:600; }
+  .sg-time { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums;
+             margin-inline-start:6px; white-space:nowrap; }
+  .total-time { margin-top:10px; font-size:12.5px; color:var(--muted);
+                font-variant-numeric:tabular-nums; direction:ltr; text-align:start; }
+  .total-time b { color:var(--ink); font-weight:600; }
 
   /* --- trail ----------------------------------------------------------- */
   details.trail > summary {
@@ -410,6 +419,58 @@ function setBusy(busy, note) {
     ? `<span class="spin"></span><span>${esc(note)}</span>` : esc(note || "");
 }
 
+/* --- timing ----------------------------------------------------------- */
+// Every hop already carries elapsed_ms from the server and "done" carries
+// timing.total_s; these helpers put them in front of the user, plus a live
+// clock so a long run never looks frozen.
+let clockTimer = null;
+
+function fmtDur(ms) {
+  if (ms === undefined || ms === null || isNaN(ms)) return "";
+  const s = ms / 1000;
+  if (s < 10) return `${s.toFixed(1)}s`;
+  if (s < 60) return `${Math.round(s)}s`;
+  const m = Math.floor(s / 60), r = Math.round(s % 60);
+  return `${m}m ${String(r).padStart(2, "0")}s`;
+}
+
+function startClock() {
+  stopClock();
+  if (!turn) return;
+  turn.t0 = performance.now();
+  const tick = () => {
+    if (!turn || turn.tEnd) return;
+    turn.clock.innerHTML = `⏱ Running for <b>${fmtDur(performance.now() - turn.t0)}</b>`;
+    // Running sub-goals tick too.
+    turn.sgs.querySelectorAll(".sg-time[data-t0]").forEach((el) => {
+      el.textContent = fmtDur(performance.now() - Number(el.dataset.t0));
+    });
+  };
+  tick();
+  clockTimer = setInterval(tick, 1000);
+}
+
+function stopClock() {
+  if (clockTimer) { clearInterval(clockTimer); clockTimer = null; }
+}
+
+// Called once when the run ends (answer, blocked or error). Prefers the
+// server's own total; falls back to the browser's clock.
+function showTotalTime(d) {
+  stopClock();
+  if (!turn || turn.tEnd) return;
+  turn.tEnd = performance.now();
+  const serverS = d && d.timing && typeof d.timing.total_s === "number" ? d.timing.total_s : null;
+  const totalMs = serverS !== null ? serverS * 1000 : turn.tEnd - (turn.t0 || turn.tEnd);
+  const hops = turn.hops.querySelectorAll(".hop").length;
+  const pages = d && typeof d.pages_fetched === "number" ? d.pages_fetched : null;
+  const parts = [`⏱ Total time <b>${fmtDur(totalMs)}</b>`];
+  if (pages !== null) parts.push(`${pages} page${pages === 1 ? "" : "s"}`);
+  if (hops) parts.push(`${hops} step${hops === 1 ? "" : "s"}`);
+  turn.clock.innerHTML = parts.join(" · ");
+  turn.final.insertAdjacentHTML("beforeend", `<div class="total-time">${parts.join(" · ")}</div>`);
+}
+
 /* --- one turn in the thread ------------------------------------------- */
 function newTurn(task) {
   const el = document.createElement("div");
@@ -418,6 +479,7 @@ function newTurn(task) {
     `<div class="ask"><div class="bubble" dir="auto">${esc(task)}</div></div>` +
     `<div class="reply"><div class="avatar">BM</div><div class="reply-body">` +
       `<div class="t-badge"></div>` +
+      `<div class="t-clock"></div>` +
       `<div class="t-interpreting"></div>` +
       `<div class="t-plan card" hidden><h3 class="section">Plan</h3>` +
         `<div class="t-plan-why"></div>` +
@@ -431,6 +493,7 @@ function newTurn(task) {
     el,
     task,
     badge: el.querySelector(".t-badge"),
+    clock: el.querySelector(".t-clock"),
     interpreting: el.querySelector(".t-interpreting"),
     planCard: el.querySelector(".t-plan"),
     planWhy: el.querySelector(".t-plan-why"),
@@ -482,6 +545,9 @@ function renderPlan() {
     return `<div class="sg ${esc(state)}">` +
       `<span class="dot">${SG_MARK[state] || ""}</span>` +
       `<span class="q"><span dir="auto">${esc(sg.question)}</span>` +
+      (state === "running" && sg.t0
+        ? `<span class="sg-time" data-t0="${sg.t0}">${fmtDur(performance.now() - sg.t0)}</span>`
+        : (sg.elapsed_s ? `<span class="sg-time">⏱ ${fmtDur(sg.elapsed_s * 1000)}</span>` : "")) +
       `<div class="why2" dir="auto">${esc(note)}</div></span></div>`;
   }).join("");
 }
@@ -516,7 +582,7 @@ function subGoalStarted(d) {
     turn.plan.order.push(d.sub_goal_id);
     turn.plan.byId[d.sub_goal_id] = { question: d.question, status: "pending", reason: "" };
   }
-  Object.assign(turn.plan.byId[d.sub_goal_id], { status: "running", reason: "" });
+  Object.assign(turn.plan.byId[d.sub_goal_id], { status: "running", reason: "", t0: performance.now() });
   renderPlan();
 }
 
@@ -527,7 +593,8 @@ function subGoalFinished(d) {
     turn.plan.byId[d.sub_goal_id] = {};
   }
   Object.assign(turn.plan.byId[d.sub_goal_id],
-                { question: d.question, status: d.status, reason: d.reason });
+                { question: d.question, status: d.status, reason: d.reason,
+                  elapsed_s: d.elapsed_s, t0: null });
   renderPlan(); showBudget(d);
 }
 
@@ -614,6 +681,7 @@ function addHop(d) {
       `<div class="why" dir="auto">${esc(d.reasoning)}</div>` +
       `<div class="meta"><span>${esc(d.url)}</span><span>${d.label === "Page supplied by user" ? "Pasted text" : d.status}</span>` +
       `<span>${d.links_found} links</span>` +
+      (d.elapsed_ms ? `<span title="time for this step">⏱ ${fmtDur(d.elapsed_ms)}</span>` : "") +
       (d.hop > 0 ? `<span>${d.candidates_offered}/${d.candidates_available} candidates</span>${conf}` : "") +
     `</div></div>`;
   hopGroup(d).appendChild(el);
@@ -788,6 +856,7 @@ function showError(d) {
   }
   else { $("thread").insertAdjacentHTML("beforeend", html); }
   setBusy(false, "");
+  showTotalTime(null);   // every way a run can end stops the clock
 }
 
 function finish() {
@@ -816,8 +885,8 @@ function startPolling(taskId) {
     (s.gate_events || []).forEach(showGate);
     (s.hops || []).forEach(addHop);
     if (s.answer) showAnswer(s.answer);
-    if (s.state === "done" && s.result) { finish(); showDone(s.result); }
-    if (s.state === "error" && s.error) { finish(); showError(s.error); }
+    if (s.state === "done" && s.result) { finish(); showDone(s.result); showTotalTime(s.result); }
+    if (s.state === "error" && s.error) { finish(); showError(s.error); showTotalTime(null); }
   }, 1000);
 }
 
@@ -838,11 +907,11 @@ function stream(taskId) {
     setBusy(true, "Checking every claim against the pages this run actually fetched…"));
   on("queued", (d) => setBusy(true,
     `Queued behind ${d.position} run${d.position === 1 ? "" : "s"} — only a couple run at once, to stay polite to the site.`));
-  es.addEventListener("done", (e) => { finish(); showDone(JSON.parse(e.data)); });
-  es.addEventListener("error_event", (e) => { finish(); showError(JSON.parse(e.data)); });
+  es.addEventListener("done", (e) => { finish(); const d = JSON.parse(e.data); showDone(d); showTotalTime(d); });
+  es.addEventListener("error_event", (e) => { finish(); showError(JSON.parse(e.data)); showTotalTime(null); });
   es.addEventListener("error", (e) => {
     // Fires both for a server-sent "error" event and for a transport drop.
-    if (e.data) { finish(); showError(JSON.parse(e.data)); return; }
+    if (e.data) { finish(); showError(JSON.parse(e.data)); showTotalTime(null); return; }
     if (es) { es.close(); es = null; }
     startPolling(taskId);                     // transport failed; keep going
   });
@@ -859,6 +928,7 @@ async function ensureSession() {
 async function submit(task, providedPage = null) {
   finish();
   newTurn(task);
+  startClock();
   setBusy(true, providedPage ? "Analyzing the supplied page." : "Starting from the homepage…");
   const sid = await ensureSession();
   let r = await fetch("/api/tasks", {

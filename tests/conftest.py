@@ -403,3 +403,11 @@ class StubGemini:
         self.models = _Models()
 
 
+
+
+@pytest.fixture(autouse=True)
+def _browser_diagnostics_in_tmp(tmp_path, monkeypatch):
+    """Keep mocked browser runs from writing diagnostics into the repository."""
+    from browsing import config as browsing_config
+
+    monkeypatch.setattr(browsing_config, "BROWSER_DIAGNOSTICS_DIR", str(tmp_path / "browser_diagnostics"))

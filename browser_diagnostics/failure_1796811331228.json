@@ -1,6 +1,0 @@
-{
-  "url": "https://www.banquemisr.com/Home/Pages/Fees",
-  "attempts": 2,
-  "last_error": "unexpected error on attempt 2: name 'in_scope' is not defined",
-  "total_time_ms": 2030
-}

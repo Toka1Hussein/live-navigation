@@ -33,6 +33,14 @@ Keep the key in your local environment or ignored `.env`. Environment variables 
 
 Open [the chat](http://127.0.0.1:8002/) and check [API health](http://127.0.0.1:8002/api/health) for the selected provider and model. Health reports whether a key is configured. A real query tests the provider's quota and connectivity. Leave Uvicorn running while you use the chat and restart it after changing model or browser settings.
 
+The page is served with `Cache-Control: no-cache`, so a changed `frontend/index.html` shows up on the next reload. Always start Uvicorn from the folder that holds this README: the server reads `frontend/index.html` relative to `api/`.
+
+Before a demo, check which bank websites the agent can open today (see [Checking bank access](#checking-bank-access)):
+
+```powershell
+.\.venv\Scripts\python.exe scripts/check_all_banks.py
+```
+
 ## Try a query
 
 | Question | Expected flow |
@@ -52,22 +60,24 @@ Open [the chat](http://127.0.0.1:8002/) and check [API health](http://127.0.0.1:
 | National Bank of Egypt | NBE, البنك الأهلي المصري, بنك الأهلي | [NBE](https://www.nbe.com.eg/) |
 | Banque Misr | Bank Misr, Bank Masr, بنك مصر | [Banque Misr](https://www.banquemisr.com/) |
 | Arab International Bank | AIB, المصرف العربي الدولي | [AIB](https://www.aib.com.eg/) |
-| Arab African International Bank | AAIB, البنك العربي الأفريقي | [AAIB](https://www.aaib.com/) |
+| Arab African International Bank | AAIB, البنك العربي الأفريقي | [AAIB Egypt](https://www.aaib.com/eg) |
 
-The current registry has 37 banks. [`agent/bank_sites.json`](agent/bank_sites.json) holds names, aliases and public homepage URLs, including a localized homepage where configured. To extend coverage, add a bank to that registry and test its aliases and a representative query. Product routes are discovered during navigation. All registered banks use the same navigation pipeline.
+The current registry has 37 entries: 36 banks and the Central Bank of Egypt. [`agent/bank_sites.json`](agent/bank_sites.json) holds names, aliases and public homepage URLs, including a localized homepage where configured. Each entry can carry `"kind": "central_bank"` (only the CBE has it); the planner then treats the site as a regulator that publishes rates, inflation and statistics, not products. To extend coverage, add a bank to that registry, test its aliases and a representative query, and run `scripts/check_all_banks.py --only "<name>"`. Product routes are discovered during navigation. All registered banks use the same navigation pipeline.
 
 An explicit bank in the latest question determines the live lookup. The session can supply the bank for a genuine follow-up. If the API cannot identify a bank, the chat asks for its name. For a comparison, each bank is researched within its own site scope, so evidence from one bank cannot stand in for another.
 
 ## From the question to the final answer
 
 1. **Interpret the latest question.** The session resolver identifies follow-ups and uses relevant chat history where needed. The topic checks protect explicit new banking questions from being rewritten into an earlier subject.
-2. **Plan the lookup.** The configured model decomposes the task into subgoals, with a keyword planner available as a fallback. The loop checks the plan against the requested topic. A request for both loan options and interest rates can get separate evidence checks, allowing a partial answer.
-3. **Read the homepage and discover candidates.** The fetcher first tries HTTP, extracts page text and links, and can render JavaScript pages with Playwright. When an unresolved page lacks a suitable candidate, bounded menu discovery inspects typical navigation elements. It can hover over menu items and open declared expandable controls to reveal links such as a Retail menu's Loans or Time Deposits entries.
+2. **Plan the lookup.** The configured model decomposes the task into subgoals, with a keyword planner available as a fallback. A short request for one figure ("inflation rate at cbe", "اسعار عملات بنك qnb") is capped at one subgoal, so the model cannot add unrequested steps such as real-return calculations. The loop checks the plan against the requested topic. A request for both loan options and interest rates can get separate evidence checks, allowing a partial answer.
+3. **Read the homepage and discover candidates.** The fetcher first tries HTTP, extracts page text and links, and can render JavaScript pages with Playwright. A homepage is not accepted as the answer, except for a page the user supplied and a verified live exchange-rate table (the CBE and several banks publish rates on the homepage). When an unresolved page lacks a suitable candidate, bounded menu discovery inspects typical navigation elements. It can hover over menu items and open declared expandable controls to reveal links such as a Retail menu's Loans or Time Deposits entries.
 4. **Rank links and visit the next page.** Structural and topic signals prioritize plausible candidates. The model chooses among the candidates and gives a reason shown in the hop trace. Links stay in the selected bank's domain scope. Page, hop and model-call budgets bound research. Candidate quality depends on the labels and structure the site exposes.
 5. **Extract and validate evidence.** The validator looks for the fields relevant to the subgoal. Structured extraction and a model-based fallback can read relevant page text, including Arabic. Topic checks and the acceptance gate can keep navigation going when a page provides a weak match. Loan rate extraction looks for values labeled as loan interest. Exchange-rate extraction preserves the relationship between a currency pair, buy and sell values, and a channel such as cash or transfers when indicated. PDF support uses text/table extraction through pdfplumber and pypdf.
 6. **Compose and cite the result.** The loop synthesizes supported claims, then can ask the model to compose readable prose from them. Attribution checks claim values against cited page text. Grounding checks can remove unsupported figures and statements. If composition is unavailable, the extracted values can still be shown through the template. A page can appear in the route without qualifying for **Sources Cited**. A comparison can show a verified row for one bank and an explicit gap for another.
 
-The chat exposes **Interpreting as** when context resolution is surfaced, **Plan**, **How it got there**, **Final Answer**, **Sources Cited**, and **Not Found** when information is missing. The verification bar measures whether extracted values appear in the cited evidence. Derived analysis can still contain interpretation errors, and semantic mismatches remain possible even when a value appears on a page.
+The chat exposes **Interpreting as** when context resolution is surfaced, **Plan**, **How it got there**, **Final Answer**, **Sources Cited**, and **Not Found** when information is missing.
+
+**Timing.** While a run is going, a live clock under the question shows `⏱ Running for …`. Each running subgoal in the plan counts up and shows its final time when it finishes, each hop in **How it got there** shows how long that step took on the server, and the end of the answer shows `⏱ Total time … · N pages · N steps`. The total comes from the server (`timing.total_s` on the `done` event); when a run ends with a block or an error, the browser's own clock is used. A step's time covers the fetch and the check of that page, so the steps add up to a little less than the total, which also includes planning and writing the answer. The verification bar measures whether extracted values appear in the cited evidence. Derived analysis can still contain interpretation errors, and semantic mismatches remain possible even when a value appears on a page.
 
 ## Playwright and blocked sites
 
@@ -80,7 +90,28 @@ Install Playwright into the same Python environment as Uvicorn. Set one of these
 | `msedge` | Uses installed Microsoft Edge. |
 | `chromium` | Uses Playwright Chromium. Install it with the quick-start command. |
 
-Browser rendering handles JavaScript shells and dynamic menus. Confirmed access-denial pages cause the live lookup for that site to stop. A site can return HTTP 200 with an access-denial page and zero usable links. QNB Egypt and AAIB previously showed this behavior for app requests. Access can differ between a normal browser session and the app, and can change between runs.
+### How a page is opened
+
+1. **Plain HTTP request first.** Most pages need nothing more.
+2. **A real browser when the page needs JavaScript.** If the text or links look under-rendered, the page is rendered with Playwright. The browser waits until the page has content (one combined readiness check that ends as soon as the page is ready) and until its own data requests have finished.
+3. **One real-browser load when the site refuses the plain request.** This happens on HTTP 401/403/429, on a WAF block page served with HTTP 200 (F5 "The requested URL was rejected", Imperva/Incapsula, QNB's "Your EVENT ID is" page), and when the request gets no answer at all (timeout or connection reset). Many bank firewalls refuse a script but let a normal browser through after it runs their JavaScript.
+4. **Blocked.** If the browser is refused too, or the page asks for a CAPTCHA, the fetch is reported as `blocked by site protection: …` and the navigator stops that site's run instead of retrying. The agent never tries to solve a CAPTCHA or disguise itself as a person.
+
+A plain 403 with browser rendering turned off stays an ordinary failed link, so one forbidden page does not stop the run.
+
+### Known state (checked 2026-12-10)
+
+| Result | Banks |
+|---|---|
+| Opened with a browser after the plain request was refused | QNB Egypt, Attijariwafa Bank Egypt, Emirates NBD Egypt |
+| Opened with a browser after the plain request got no answer | FABMISR, Al Ahli Bank of Kuwait – Egypt |
+| Blocked for the agent (open fine in a normal browser) | Arab African International Bank, The United Bank, EGBANK, Standard Chartered Egypt, Central Bank of Egypt |
+| Blocked on one page only | QNB Egypt's Exchange Rates page |
+| Site down at the time | MIDBANK |
+
+Access changes over time. Re-run the check below rather than relying on this table.
+
+### When a site blocks the agent
 
 If the page opens in your browser, use **Analyze a page you opened** from the blocked or no-verified-answer result:
 
@@ -89,6 +120,42 @@ If the page opens in your browser, use **Analyze a page you opened** from the bl
 3. Submit the original question for that one bank. The app validates that the URL belongs to the named bank, analyzes the supplied text and labels the hop and source as supplied by the user. The URL is used for attribution and is not fetched during that analysis.
 
 Paste public product information only. The configured LLM can receive the text. The API accepts up to 30,000 characters of pasted text.
+
+For lasting access to a blocked site, the reliable route is for the bank to allow-list the server's IP address. The block page usually shows a support or event ID; include it in the request.
+
+## Checking bank access
+
+`scripts/check_all_banks.py` opens each bank's homepage once, the same way the agent does, with robots.txt respected and a pause between banks, and writes a CSV report:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/check_all_banks.py                  # all 37 entries, ~10-15 minutes
+.\.venv\Scripts\python.exe scripts/check_all_banks.py --only CIB QNB   # names or aliases
+.\.venv\Scripts\python.exe scripts/check_all_banks.py --delay 20       # longer pause between banks
+```
+
+Each bank is reported as `OK` (with how it was opened), `BLOCKED`, `ROBOTS` (the site asks crawlers not to open the page) or `FAILED` (timeout, wrong URL, site down). The report goes to `reports/bank_access_<date>_<time>.csv`, which opens directly in Excel. Run it daily or before a demo and compare with the previous report.
+
+`scripts/check_blocked_sites.py` is a quicker check of four sites (CIB, NBE, QNB, AAIB).
+
+## Timing a set of questions
+
+`scripts/benchmark_questions.py` asks the running app the questions in `scripts/benchmark_questions.txt` (20 questions across different banks, one per line, editable) and writes `reports/benchmark_<date>_<time>.xlsx`:
+
+| Sheet | One row per | Main columns |
+|---|---|---|
+| Summary | question | result (answered / partial / not found / blocked / error), `total_s`, `wall_s`, sections and their time, `other_s` (planning + writing the answer), steps, pages, slowest step; averages and result counts at the bottom |
+| Sections | sub-goal (a line of the Plan) | status, `time_s`, steps, pages, reason |
+| Steps | page visit (a line of How it got there) | section, hop, label, URL, HTTP status, links, `time_s` |
+
+Start Uvicorn first, then in a second terminal:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/benchmark_questions.py             # all questions in the file
+.\.venv\Scripts\python.exe scripts/benchmark_questions.py --limit 3   # a quick try
+.\.venv\Scripts\python.exe scripts/benchmark_questions.py --questions my_questions.txt
+```
+
+Each question runs in a new conversation, one at a time, with a 5-second pause (`--pause`). The Excel file is saved after every question. Twenty questions can use up to about 240 model calls, so a free model quota may run out part-way; those rows show `error` with the reason.
 
 ## Models and configuration
 
@@ -151,31 +218,31 @@ flowchart TD
   G --> A[Final answer + sources]
 ```
 
-## Run
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn api.app:app --host 127.0.0.1 --port 8002
-```
-
 ## Key limits
 
 - MAX_HOPS=10, MAX_PAGES=18 per sub-goal
 - MAX_SUB_GOALS=4, LOOP_MAX_PAGES=25, LOOP_MAX_LLM_CALLS=12 global
-- MAX_PLANNED_SUB_GOALS=3
+- MAX_PLANNED_SUB_GOALS=3 (1 for a short single-figure request)
+- Browser: up to 2 attempts and 30 s per page; a refused page gets one browser load
 - Default model: Groq `openai/gpt-oss-120b` (configurable)
 - RAG: chunks 700 chars / 100 overlap, top-5, min score 0.3
+
+## Tests
 
 Run these commands with the API's Python environment:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m pytest tests/test_blocked_sites.py tests/test_planner_scope.py
 .\.venv\Scripts\python.exe -m browsing.extract_links fixtures/synthetic
 .\.venv\Scripts\python.exe -m browsing.fetcher "fixtures/synthetic/*.html"
 ```
 
+The suite is offline: no test opens a real website. `tests/test_rag.py` needs `qdrant-client` and `sentence-transformers` (the second downloads the embedding model on first use). Two provider tests are skipped when the `groq` or `google-genai` SDK is not installed. Mocked browser runs write their diagnostics to a temporary folder, not to `browser_diagnostics/`.
+
 The inspection commands read local fixtures. `scripts/save_fixtures.py` makes live site requests to refresh snapshots. `scripts/live_navigate.py --help` shows the standalone single-subgoal navigation options. Use the chat/API to exercise multi-bank routing.
+
+## Troubleshooting
 
 | Symptom | What to check |
 |---|---|
@@ -184,12 +251,17 @@ The inspection commands read local fixtures. `scripts/save_fixtures.py` makes li
 | Groq reports `429` or asks for a tier upgrade | Check the model's quota or reset window. The quick start selects GPT-OSS 20B explicitly. Its own limit still applies. |
 | Hop 0 shows zero links or `no_candidates` | Check whether the run reported access denial, a fetch/render failure, or a page without usable links. Verify Playwright and its browser are installed in the API environment. |
 | The plan looks right but the final answer is incomplete | Open the hop trace and see whether the agent reached a page with the requested fields. A product page may list names without rates. Only verified findings should appear as facts. |
-| A bank opens manually but the app shows a block | Use the supplied-page flow with relevant public content from the official site. |
+| A bank opens manually but the app shows a block | The site's firewall refuses automated browsers. Use the supplied-page flow, or ask the bank to allow-list the server. Screenshots of what the agent's browser saw are in `browser_diagnostics/`. |
+| `check_all_banks` shows `FAILED` | Read the `error` column in the CSV: a timeout or reset means the site is slow or down; `HTTP 404` means the homepage in `agent/bank_sites.json` is out of date. |
+| The chat does not show the timing or other UI changes | Make sure Uvicorn was started from this folder, then reload the page once with `Ctrl + F5`. |
+| The report or a script output lands in an unexpected folder | Run scripts from this folder; reports go to `reports/` next to this README. |
 
 ## Backend
 
-FastAPI (`api/app.py`) exposes sessions/tasks/SSE. `api/runner.py` runs each task in a background worker. `agent/loop.py` drives planning, navigation, validation, synthesis. `agent/navigator.py` fetches pages (HTTP/Playwright/PDF) and ranks links. `agent/llm.py` builds the configured provider client. State is in-memory sessions; Qdrant stores page chunks for RAG.
+FastAPI (`api/app.py`) exposes sessions/tasks/SSE. `api/runner.py` runs each task in a background worker. `agent/loop.py` drives planning, navigation, validation, synthesis. `agent/navigator.py` walks the site and ranks links; `browsing/fetcher.py` fetches pages (HTTP/Playwright/PDF) and decides when a page is blocked. `agent/llm.py` builds the configured provider client. State is in-memory sessions; Qdrant stores page chunks for RAG.
+
+Generated folders are not committed: `browser_diagnostics/` (screenshots and HTML of browser renders), `qdrant_data/` (the local RAG index), `reports/` (bank access reports).
 
 ## Current boundaries
 
-Coverage can vary by bank, section and query. Site redesigns can change which links browsers expose, and dynamic links may use controls the generic menu discovery does not recognize. CAPTCHA, access-denial pages, information behind login and values absent from public pages can leave a subgoal unresolved. Link ranking and answer formatting remain areas for improvement. For live rates, read the bank source and any published date or channel alongside the result.
+Coverage can vary by bank, section and query. Site redesigns can change which links browsers expose, and dynamic links may use controls the generic menu discovery does not recognize. CAPTCHA, access-denial pages, information behind login and values absent from public pages can leave a subgoal unresolved. The agent does not get around a site's bot protection; see [When a site blocks the agent](#when-a-site-blocks-the-agent). Link ranking and answer formatting remain areas for improvement. For live rates, read the bank source and any published date or channel alongside the result.

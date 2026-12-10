@@ -292,6 +292,7 @@ class TestGroqLLMClient:
 
 class TestApiKeyHandling:
     def test_missing_groq_key_names_the_active_variable(self, monkeypatch):
+        pytest.importorskip("groq")  # without the SDK the "install groq" error comes first
         monkeypatch.setattr("agent.llm.load_project_env", lambda: None)
         monkeypatch.delenv(config.GROQ_API_KEY_ENV, raising=False)
         with pytest.raises(LLMError) as excinfo:
@@ -299,6 +300,7 @@ class TestApiKeyHandling:
         assert config.GROQ_API_KEY_ENV in str(excinfo.value)
 
     def test_missing_key_names_the_variable_not_a_raw_sdk_error(self, monkeypatch):
+        pytest.importorskip("google.genai")  # same: the SDK check comes before the key check
         monkeypatch.setattr("agent.llm.load_project_env", lambda: None)
         monkeypatch.delenv(config.GEMINI_API_KEY_ENV, raising=False)
         with pytest.raises(LLMError) as excinfo:

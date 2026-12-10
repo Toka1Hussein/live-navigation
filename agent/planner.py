@@ -109,6 +109,12 @@ Rules:
   write yet — find what exists first, and what follows comes from what that
   finds.
 - Do not add sub-goals for background, history, or context nobody asked for.
+- When the request asks for one figure or indicator (an exchange rate, an
+  interest rate, inflation, a charge, a price), use exactly ONE sub-goal that asks
+  for that figure. Do not add sub-goals for calculations, comparisons, real or
+  inflation-adjusted returns, or advice the user did not ask for.
+- Never invent a product. If the user named no product, do not write "the
+  product" or "its product" in a sub-goal.
 - Write the questions in {language_name}.
 
 Return the sub-goals in the order they should be researched, each with one
@@ -198,6 +204,7 @@ def plan_with_model(
     language: str | None = None,
     max_sub_goals: int = config.MAX_PLANNED_SUB_GOALS,
     required_topics: tuple[re.Pattern[str], ...] = (),
+    site: Any = None,
 ) -> PlanDraft:
     """Replace a deterministic plan's sub-goals with model-authored ones.
 
@@ -213,7 +220,12 @@ def plan_with_model(
         return draft
 
     draft.attempted = True
-    prompt = PROMPT.format(
+    if is_simple_lookup(task):
+        # "inflation rate at cbe", "اسعار عملات بنك qnb": one thing asked,
+        # one sub-goal. Measured: the model otherwise invented extra
+        # sub-goals ("the CBE product", "real return") that each cost a walk.
+        max_sub_goals = 1
+    prompt = describe_site(site) + PROMPT.format(
         task=task,
         max_sub_goals=max_sub_goals,
         language_name=LANGUAGE_NAMES.get(language or "en", "English"),
@@ -257,6 +269,44 @@ def plan_with_model(
         draft.reasoning or "no reasoning given",
     )
     return draft
+
+
+_INDICATOR_RE = re.compile(
+    r"\b(?:inflation|cpi|exchange rates?|currency rates?|fx|forex|interest rates?|"
+    r"policy rates?|overnight rates?|corridor|rates?|charges?|prices?)\b"
+    r"|تضخم|التضخم|سعر|أسعار|اسعار|الفائدة|فائدة|العائد|رسوم|عمولة",
+    re.IGNORECASE,
+)
+_ANALYSIS_RE = re.compile(
+    r"\b(?:compare|comparison|versus|vs\.?|better|best|recommend|should i|which one|"
+    r"calculate|real return|adjusted)\b|قارن|مقارنة|أفضل|افضل|انصح|احسب",
+    re.IGNORECASE,
+)
+
+
+def is_simple_lookup(task: str) -> bool:
+    """A short request for one figure, with no comparison or analysis asked."""
+    words = re.findall(r"\w+", task or "")
+    return (
+        0 < len(words) <= 8
+        and bool(_INDICATOR_RE.search(task))
+        and not _ANALYSIS_RE.search(task)
+    )
+
+
+def describe_site(site: Any) -> str:
+    """One paragraph telling the planner whose website this is."""
+    if site is None:
+        return ""
+    name = getattr(site, "name", str(site))
+    if getattr(site, "kind", "bank") == "central_bank":
+        return (
+            f"The website belongs to {name}, a central bank and regulator. It publishes "
+            "policy interest rates, inflation, official exchange rates, statistics, "
+            "regulations and news. It does not sell products to customers, so never "
+            "ask it about \"its products\", charges or customer offers.\n\n"
+        )
+    return f"The website belongs to {name}, a bank.\n\n"
 
 
 def _apply(plan: Any, sub_goals: list[dict[str, str]]) -> None:

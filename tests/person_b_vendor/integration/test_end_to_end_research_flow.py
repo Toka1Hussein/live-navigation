@@ -100,4 +100,9 @@ def test_end_to_end_unreadable_pdf_trap_scenario(fixture_loader: FixtureLoader):
     checked = validate_answer(draft["claims"], visited_pages=[atm_pdf])
     final = finalize(draft, checked)
 
-    assert "unreadable" in verdict["reason"].lower() or "not available" in str(final).lower()
+    # The point of the trap: an image-only PDF must be reported as unreadable,
+    # never answered. The validator's wording is now "no extractable text".
+    reason = verdict["reason"].lower()
+    assert ("unreadable" in reason or "no extractable text" in reason
+            or "not available" in str(final).lower())
+    assert final["verified_claims"] == []

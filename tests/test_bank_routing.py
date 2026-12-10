@@ -14,7 +14,7 @@ from conftest import FakeSession, html_response
 
 
 def test_bank_aliases_match_all_six_in_query_order():
-    assert banks_in("قارن CIB وQNB وبنك الأهلي المصري وبنك مصر والمصرف العربي الدولي وAAIB") == list(BANKS)
+    assert banks_in("قارن CIB وQNB وبنك الأهلي المصري وبنك مصر والمصرف العربي الدولي وAAIB") == list(BANKS[:6])
 
 
 def test_site_scope_preserves_client_routes():

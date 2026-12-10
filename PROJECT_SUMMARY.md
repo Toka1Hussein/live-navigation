@@ -1,358 +1,212 @@
 # BM Agent — Live research across Egyptian banks — Project Summary
 
+_Last updated: 2026-12-10_
+
 ## In plain words
 
-Ask a question about an Egyptian bank in Arabic or English. The app opens the
-bank's public website, reads the relevant pages (and PDFs), checks the facts it
-finds against the page text, and answers with links to sources. No login, no
-database of bank data — it looks things up live.
+Ask a question about an Egyptian bank in Arabic or English. The app opens that
+bank's public website, reads the relevant pages and PDFs, checks every fact it
+finds against the page text, and answers with links to its sources. There is no
+login and no database of bank data: it looks things up live, and shows how long
+each step took while it works.
 
 ## Who it is for
 
-- End users: get banking product/rate info with citations.
-- Developers: Python/FastAPI backend + single HTML frontend; config in `agent/config.py`.
+- **End users:** banking product, rate and fee information with citations.
+- **Developers:** a Python/FastAPI backend and a single HTML frontend. Settings
+  live in `agent/config.py`; the bank list lives in `agent/bank_sites.json`.
 
-## What this project does
+## Scope
 
-The user asks a question about an Egyptian bank (37 banks) (CIB, QNB Egypt, NBE, Banque
-Misr, AIB, AAIB,...). The assistant plans what to look for, browses the live bank
-website, reads HTML pages and PDFs, checks extracted facts against the fetched
-page text, and returns an answer with sources.
+- **37 entries:** 36 banks and the Central Bank of Egypt (CBE). Each has a name,
+  Arabic and English aliases, a homepage, and optionally a localized homepage.
+  The CBE is marked `"kind": "central_bank"`.
+- **Single-bank questions and comparisons.** In a comparison each bank is
+  researched inside its own website only, so one bank's page can never stand in
+  for another's.
+- **Follow-ups** ("and the minimum term?") reuse the bank and topic of the
+  earlier turn within the same session.
 
-The frontend shows the plan, the path through the website, the final answer,
-and the cited sources. The backend is Python/FastAPI; the frontend is a
-single HTML/CSS/JavaScript page.
-
-> **Current-state note:** live navigation and PDF text extraction are
-> implemented. RAG (saved page chunks and semantic search) is present in the
-> code, but it is not ready to rely on: its Python packages are not declared in
-> `requirements.txt`, they were unresolved in the VS Code-selected interpreter
-> at the time this file was updated, and the Qdrant point IDs currently collide.
-> Also, the current navigator still starts a new task from the homepage; RAG
-> does not yet skip that browse.
-
-## Architecture at a glance
-
+## How a question is answered
 
 ```text
-Browser input
-    |
-    | POST /api/sessions (first question in this conversation)
-    | POST /api/tasks { task, session_id }
-    v
-FastAPI task runner
-    |
-    +--> Resolve a follow-up using this session's short conversation history
-    |
-    +--> Make a plan (deterministic planner + optional LLM planning)
-    |
-    +--> For each sub-goal:
-    |       Start at the Banque Misr homepage
-    |       Fetch page -> extract HTML/PDF text and links
-    |       Optionally index page and retrieve relevant saved chunks (RAG)
-    |       Validate page text
-    |       If not answered, LLM selects a link and navigation continues
-    |
-    +--> Extract/verify claims -> compose answer -> ground model-written prose
-    |
-    +--> Stream progress and result events to the frontend (SSE)
-             |
-             +--> If streaming fails, frontend polls GET /api/tasks/{task_id}
+Question (chat UI)
+   |
+   | POST /api/sessions, POST /api/tasks  -> task_id
+   v
+Session resolver ---- rewrites a follow-up into a standalone question
+   |
+Bank routing -------- finds the bank(s) named in the question (agent/banks.py)
+   |
+Planner ------------- splits the question into 1-3 sub-goals
+   |                  (1 for a short single-figure request; the CBE is
+   |                   described to the model as a regulator, not a seller)
+   v
+For each sub-goal: Navigator
+   |  start at the bank's homepage
+   |  Fetcher: HTTP -> Playwright when needed -> PDF text
+   |  Validator + acceptance gate: does this page answer it?
+   |  if not: the model picks the next link from ranked candidates
+   |  stops on: answered, blocked, out of links, or budget spent
+   v
+Synthesis -> claims checked against fetched page text -> optional model wording
+   -> grounding check removes unsupported sentences -> answer + sources
+   |
+   +--> progress streamed to the UI over SSE (polling if SSE drops)
 ```
 
-The main orchestration is in `api/runner.py` and `agent/loop.py`; live
-navigation is in `agent/navigator.py`.
+Main files: `api/runner.py` (task workers), `agent/loop.py` (the plan-to-answer
+flow), `agent/navigator.py` (walking a site), `browsing/fetcher.py` (opening a
+page), `frontend/index.html` (the UI).
 
-## Inputs and run lifecycle
+## Opening pages, and what happens when a site blocks the agent
 
-### What the browser sends
+| Situation | What the fetcher does |
+|---|---|
+| Normal page | Plain HTTP request; HTML turned into text with table rows kept. |
+| Page needs JavaScript (thin text, few links, client-side route, unrendered template) | Renders it with Playwright, waits until the page has content and its data requests have finished. |
+| Site refuses the plain request: HTTP 401/403/429, or a WAF page served with 200 (F5, Imperva/Incapsula, QNB's "Your EVENT ID is" page) | Opens the page **once** in a real browser. Many bank firewalls let a normal browser through after it runs their JavaScript. |
+| Plain request gets no answer (timeout, connection reset) | Opens the page once in a real browser. |
+| The browser is refused too, or shown a CAPTCHA | Reports `blocked by site protection: …`; the navigator stops that site's run so it does not keep hitting a firewall that has flagged it. |
+| PDF | `pdfplumber` (keeps table columns), `pypdf` above 25 pages or as fallback; Arabic order repaired. No OCR: an image-only PDF is reported unreadable. |
 
-- The visible input is the user's question.
-- The frontend creates a conversation session with `POST /api/sessions` and
-  sends `POST /api/tasks` with the question and `session_id`.
-- The API also supports an optional `language` field. The current frontend
-  sends the question and session ID; it does not send a language selector.
-- The backend returns a `task_id`. The frontend receives progress over
-  `GET /api/tasks/{task_id}/stream`; if the stream is unavailable, it polls
-  `GET /api/tasks/{task_id}`.
+The agent does **not** solve CAPTCHAs, rotate proxies or disguise itself as a
+person. A site that blocks it is reported as blocked. The user can then paste
+the page they opened themselves (**Analyze a page you opened**), or the bank can
+allow-list the server's IP address.
 
-### What happens to the question
+### Access on 2026-12-10 (from `scripts/check_all_banks.py`)
 
-1. **Follow-up resolution:** On the first turn, the request passes through. On
-   later turns, an LLM can rewrite a follow-up such as “what about the fees?”
-   into a standalone question using the previous turns' summaries.
-2. **Planning:** The keyword planner runs to provide task type and fields. With
-   `LLM_PLANNING = True`, the LLM also creates sub-goals. If model planning
-   fails, the deterministic plan remains available.
-3. **Navigation:** Each sub-goal is navigated separately. The navigator starts
-   from the configured Banque Misr homepage seed, fetches the page, then asks
-   the link-selection LLM to choose from the links it found. It stops when the
-   page is verified, navigation ends, or a page/call budget is reached.
-4. **Page reading:** HTML is converted to readable text while preserving table
-   rows. PDFs are text-extracted. The page validator and acceptance gate decide
-   whether the page supports the sub-goal or is only navigation/boilerplate.
-5. **Claim creation and checking:** The deterministic extraction/validation
-   pipeline produces claims. Their values are checked against the text of the
-   pages fetched in this run.
-6. **Answer:** A template answer is created first. With answer composition
-   enabled, the LLM may improve the wording using only verified claims.
-   `agent/grounding.py` checks the model-written sentences; unsupported
-   sentences are removed. A template answer remains available if composition
-   fails or is rejected.
+- **28 opened** on the first check; FABMISR, ABK-Egypt and Citibank were fixed
+  afterwards (browser fallback on no answer; corrected Citibank URL).
+- **Opened only thanks to the browser fallback:** QNB Egypt, Attijariwafa,
+  Emirates NBD, FABMISR, ABK-Egypt.
+- **Blocked for the agent** (they open in a normal browser): AAIB, The United
+  Bank, EGBANK, Standard Chartered, CBE; plus QNB's Exchange Rates page.
+- **Down at the time:** MIDBANK.
+
+Re-run the script for the current picture; access changes.
 
 ## Models and what each one does
 
-The configured default is:
-
-- **Provider:** Groq
-- **Model:** `openai/gpt-oss-120b`
-- **Configured in:** `agent/config.py`
-
-The same configured LLM client is used for model-powered tasks:
+Default: **Groq, `openai/gpt-oss-120b`**, set in `agent/config.py` and
+overridable with `BM_LLM_PROVIDER` / `BM_LLM_MODEL`. Gemini, Claude, OpenAI and
+Ollama adapters exist; one provider is active at a time (optional Groq↔Gemini
+failover).
 
 | Task | Model involvement |
 |---|---|
-| Follow-up resolution | Rewrites a follow-up using prior turn summaries. |
-| Planning | Decomposes the request into sub-goals when LLM planning is enabled. |
-| Link selection | Chooses a candidate link at each navigation hop. |
-| Fact extraction fallback | A page-reading fallback exists, but
-  `LLM_EXTRACTION_FALLBACK = False`, so it is off by default. |
-| Final wording | Answer composition is enabled; it receives verified claims,
-  not unrestricted page content. |
-| Page validation and claim verification | Uses the deterministic/vendored
-  validation pipeline; this is not the same as asking the LLM to certify its
-  own answer. |
+| Follow-up resolution | Rewrites a follow-up using earlier turn summaries. |
+| Planning | Splits the request into sub-goals (`LLM_PLANNING = True`); the keyword planner is the fallback. |
+| Link selection | Picks the next link at each hop from pre-ranked candidates. |
+| Fact extraction fallback | Off by default (`LLM_EXTRACTION_FALLBACK = False`), on for runs that need live evidence; skipped when the model is unavailable or the site blocked the run. |
+| Final wording | `COMPOSE_ANSWER = True`: the model words the answer from verified claims only. |
+| Validation and claim checking | Deterministic code, not the model grading itself. |
 
-Other LLM providers are supported/configured in `agent/llm.py` and
-`agent/config.py`. They are alternatives, not simultaneously active models.
-The embedding model described below is separate from the answer/planning LLM.
+Budgets per question: 25 pages and 12 model calls in total; 10 hops and 18
+pages per sub-goal; at most 3 planned sub-goals.
 
-## Browsing and document extraction
+## What the user sees
 
-### HTML pages
-
-- `requests` fetches page content and follows the configured site/rate-limit
-  policies.
-- BeautifulSoup with `lxml` parses HTML. Scripts and non-content elements are
-  removed; tables are rendered into text rows.
-- Links are extracted separately and offered to the link-selection model.
-- Playwright is optional. It is only attempted when the fetched page looks
-  under-rendered and Playwright is enabled and installed. It is not the normal
-  path for every page.
-
-### PDFs
-
-- The fetcher identifies PDF content and sends the bytes to the PDF extractor.
-- `pdfplumber` is the preferred path for ordinary-sized PDFs because it can
-  preserve table structure.
-- Above `PDF_FIDELITY_MAX_PAGES = 25`, `pypdf` is tried first for speed; this
-  produces flatter text and can lose table-column alignment.
-- If the preferred extraction path fails, the other extractor is tried as a
-  fallback.
-- Arabic right-to-left PDF text has special order/ligature handling.
-- There is no OCR path in the current implementation. A scanned, image-only
-  PDF may therefore have no extractable text and be reported unreadable.
-
-## RAG: what is implemented and what it currently does
-
-RAG means the assistant can save page text in searchable pieces and retrieve
-pieces related to a later question. It is different from conversation memory.
-
-### Intended index/search mechanics
-
-1. Split fetched text into chunks of **700 characters** with **100 characters
-   of overlap**. Paragraphs are preferred as split boundaries. These values are
-   characters, not tokens.
-2. Create vectors using the multilingual local embedding model
-   `intfloat/multilingual-e5-small` (384 dimensions), with E5's `passage:`
-   prefix for stored text and `query:` prefix for searches.
-3. Store the vector and its text/source metadata in the Qdrant collection
-   `bm_chunks`, using cosine distance. The default local storage path is
-   `./qdrant_data`.
-4. Search the collection for the **top 5** chunks closest in meaning to the
-   sub-goal. The result includes the text and source URL; the current code does
-   not apply a minimum score threshold, reranker, or language filter.
-5. In the current navigator, retrieved text is appended to the text of a page
-   that has already been fetched, before validation.
-
-Relevant files: `agent/rag_integration.py`, `agent/navigator.py`,
-`rag/chunker.py`, `rag/embedder.py`, `rag/retriever.py`, and `rag/store.py`.
-Configuration is in `agent/config.py` (`RAG_ENABLED`, `RAG_LIMIT`,
-`RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`).
-
-### Important distinction: RAG does not currently avoid a fresh browse
-
-`RAG_ENABLED = True` means the navigator attempts to index and retrieve chunks
-while a task is running. It does **not** mean it searches Qdrant before the
-first network request. A new task still begins from the homepage and follows
-links. The existing retrieval can make earlier pages in the **same run**
-available to validation on a later hop, but it is not yet a cache-first
-short-cut for the next task.
-
-### Current blockers and correctness issues
-
-1. **Dependencies:** `requirements.txt` does not declare `qdrant-client` or
-   `sentence-transformers`. Both imports were unresolved in the VS
-   Code-selected interpreter when this file was updated. The Qdrant
-   integration catches a missing store and continues without retrieval. Check
-   the interpreter actually used to start Uvicorn before concluding whether a
-   particular server process has these packages.
-2. **Colliding point IDs:** `rag/store.py` assigns IDs with `enumerate()` from
-   zero for each `upsert()`. Indexing another page therefore reuses IDs and can
-   overwrite chunks from an earlier page. A persistent collection does not
-   help if distinct chunks keep replacing each other.
-3. **PDF page metadata:** `index_page()` supports a `_pdf_pages` field, but
-   the current fetcher does not populate that field. As a result, PDF text
-   falls through to whole-document chunking and chunks are labelled with the
-   generic page value `1`, rather than the actual PDF page number.
-4. **Stale data:** There is no expiry/version policy or refresh process for
-   stored chunks. A saved chunk must not be treated as current bank information
-   without checking its source and age.
-
-## Conversation memory is separate
-
-The active `SessionStore` in `agent/session.py` is in-memory only. It keeps
-compact turn summaries and navigation hops, not full page contents. Its
-defaults are:
-
-- Up to 8 turns per conversation.
-- 1 hour of inactivity before expiry.
-- Up to 200 sessions in the process.
-- A server restart clears these sessions.
-
-`agent/memory_store.py` contains SQLite save/load helpers, but a code search
-found no callers wiring those helpers into the active API/session flow. Do not
-describe conversation memory as persistent until it is connected and tested.
-
-Qdrant, if its dependencies are installed and indexing works, is a separate
-local page-chunk store at `./qdrant_data`. It is not keyed to the one-hour
-conversation lifetime.
-
-## What the frontend shows
-
-The frontend receives events from the backend and renders these sections:
-
-| Frontend section | What the user sees |
+| Section | Content |
 |---|---|
-| User question | The submitted question. |
-| Interpretation | Only shown when a follow-up was rewritten or prior
-  conversation context affected the request. |
-| **Plan** | Sub-goals, their status/reason, planning rationale, and page/model
-  call budget. |
-| **How it got there** | Starting page and each chosen hop, link label, why it
-  was chosen, URL, HTTP status, links/candidates, and model confidence. |
-| **Final answer** | Template or model-composed response. When available, fact,
-  analysis, and recommendation/judgment statements are distinguished. |
-| Support/provenance | How many claim values were found on their cited pages;
-  whether wording was model-written; unsupported sentences removed. |
-| **Sources cited** | Clickable source URLs. |
-| **Not found** | Requested fields the run could not verify. |
+| Live clock | `⏱ Running for …` under the question while the run is going. |
+| **Plan** | Sub-goals with status and reason; a running sub-goal counts up, a finished one shows its time; page and model-call budget. |
+| **How it got there** | Every hop: link label, why it was chosen, URL, HTTP status, links and candidates, confidence, and `⏱` time for that step. |
+| **Final answer** | Template or model-worded answer; facts, analysis and recommendations are marked differently. |
+| Verification | How many claim values were found on their cited pages; removed sentences. |
+| **Sources cited** / **Not found** | Clickable sources; requested fields that could not be verified. |
+| Total | `⏱ Total time … · N pages · N steps` at the end, also on blocked or failed runs. |
+| Blocked result | "The site blocked the request" and the **Analyze a page you opened** form. |
 
-The extraction event is part of the backend flow, but it is not currently a
-dedicated visible frontend section. If a run is blocked, runs out of budget,
-or has no verified claims, the final panel can also show that limitation.
+## RAG (saved page chunks)
 
-## Recommended next work: make Qdrant reduce repeated browsing safely
+- Page text is split into 700-character chunks (100 overlap), embedded with
+  `intfloat/multilingual-e5-small` and stored in local Qdrant (`./qdrant_data`).
+- Chunk IDs are stable per source URL, PDF page and chunk; refreshing a page
+  replaces its old chunks. PDF chunks keep their real page numbers.
+- Retrieval returns the top 5 chunks above a 0.3 score, filtered by language.
+- `RAG_ENABLED = True`; it is not used for runs that must show live evidence
+  (a named bank, exchange rates).
+- `RAG_RETRIEVE_BEFORE_BROWSE = False`: a new task still starts from the
+  homepage. When turned on, a strong saved source is fetched and re-verified
+  live before it can answer.
+- Needs `qdrant-client` and `sentence-transformers` (both in
+  `requirements.txt`); without them the app runs without retrieval.
 
-Implement in this order; the items below are recommendations, not claims that
-they are already done.
+## Conversation memory
 
-### 1. Make RAG installable and observable
+In-memory only (`agent/session.py`): up to 8 turns per conversation, 1 hour of
+inactivity, 200 sessions. A server restart clears it. It holds turn summaries
+and hops, not page contents.
 
-- Add compatible `qdrant-client` and `sentence-transformers` dependencies to
-  `requirements.txt`.
-- Install them into the same Python environment that launches Uvicorn.
-- Log a clear RAG-ready/RAG-disabled status at startup or task start. Do not
-  silently present a run as RAG-enabled if the store or embedding model failed
-  to load.
-- Keep a tested fallback path when RAG is unavailable.
+## Tools for operators
 
-### 2. Make saved chunks unique and replaceable
+| Command | Use |
+|---|---|
+| `python scripts/check_all_banks.py` | Opens every bank's homepage once, 10 s apart; writes `reports/bank_access_<date>.csv` with OK / BLOCKED / ROBOTS / FAILED. |
+| `python scripts/check_blocked_sites.py` | Quick check of CIB, NBE, QNB, AAIB. |
+| `python scripts/benchmark_questions.py` | Asks the running app the 20 questions in `scripts/benchmark_questions.txt` and writes `reports/benchmark_<date>.xlsx`: time per question, per section (sub-goal) and per step. |
+| `python scripts/live_navigate.py "<goal>"` | One sub-goal on Banque Misr, without the API. |
+| `python -m pytest` | Offline test suite (no real websites). |
 
-- Give each chunk a stable ID derived from its canonical source URL, actual
-  page number (where available), and chunk index/content version.
-- On refresh, replace/remove the old chunks for that source so deleted or
-  shortened page content does not remain as stale tail chunks.
-- Add tests that index two different pages and prove chunks from both remain,
-  then refresh one page and prove only that page's old chunks are replaced.
+## Changes in this round (2026-12-10)
 
-### 3. Add retrieval before homepage navigation
+- **Blocked sites:** a refused or unanswered request now gets one real-browser
+  load; block pages from F5, Imperva, Cloudflare and QNB are recognised; a
+  blocked fetch stops the run cleanly instead of being read as content.
+- **Browser fixes:** retries no longer close the browser they just opened; the
+  page's own POST requests (NBE's `CallMW.aspx`) are allowed while it loads;
+  `XMLHttpRequest` is no longer replaced inside the page.
+- **Speed:** the generic readiness checks are one wait that ends as soon as the
+  page is ready, instead of several waits that each ran to their timeout.
+- **Planner:** a short single-figure request gets one sub-goal; the CBE is
+  described as a regulator, so the plan no longer asks about "the CBE product".
+- **Hop 0 answers:** a page the user pasted, and a verified exchange-rate table
+  on a homepage, can now answer at the first page (this had broken
+  **Analyze a page you opened**).
+- **Model failure:** after the model fails, the loop no longer spends another
+  call on the extraction fallback.
+- **UI timing:** live clock, per-sub-goal and per-step times, and a total.
+- **Timing benchmark:** `scripts/benchmark_questions.py` times a list of
+  questions across banks into an Excel report (Summary, Sections, Steps).
+- **Bank list:** AAIB starts at `/eg` (Egypt, not the group site); Citibank
+  points to its Egypt page.
+- **Tests:** 8 outdated tests updated; new `tests/test_blocked_sites.py` and
+  `tests/test_planner_scope.py`; mocked browser runs no longer write into the
+  repository. Full suite: 903 passed, 2 skipped (provider SDKs not installed),
+  plus `tests/test_rag.py` when its packages are installed.
+- **Repository:** `browser_diagnostics/`, `qdrant_data/`, `qdrant_test_data/`,
+  `pdf_out.txt` and `reports/` are no longer committed.
 
-For each new sub-goal:
+## Known gaps and next work
 
-```text
-Question
-   -> embed the question
-   -> retrieve candidate chunks from Qdrant
-   -> check score, source URL, language, and saved-at/expiry time
-   -> if a strong candidate exists, fetch that official source directly
-   -> verify the current page text and update its saved chunks
-   -> answer from newly verified evidence
-   -> otherwise, fall back to the existing homepage/link-navigation flow
-```
-
-This can save homepage/category/list-page fetches and link-selection model
-calls. It may still make one request to the source page to verify freshness;
-that is a deliberate trade-off between speed and stale answers. If the source
-is unavailable, too old, or does not verify the requested fact, use the normal
-live navigation instead.
-
-Add a freshness policy (for example a configurable TTL) and store
-`fetched_at`, canonical source URL, language, and content hash. Where supported,
-HTTP validators such as ETag or Last-Modified can help check whether a page
-changed without downloading it fully. Do not claim a cached fact is verified
-unless the current page text supports it.
-
-### 4. Preserve source/page attribution end to end
-
-- Have the PDF extractor return text per PDF page so chunks retain the true
-  page number.
-- Carry the retrieved chunk's source URL and PDF page into validation, claims,
-  citations, and the final answer.
-- Add score and language filtering before deciding that a saved chunk is
-  relevant.
-- Show a small frontend status such as “Saved source found; checking live
-  page” or “No suitable saved source; browsing from homepage” so users can
-  understand why the run took a path.
-
-### 5. Verify the behavior
-
-Test at least:
-
-- First question indexes a page; a later similar question retrieves its
-  relevant chunk.
-- A strong cached result opens the saved source directly instead of starting
-  with homepage navigation.
-- A changed/expired source is refreshed before answering.
-- A weak or missing retrieval falls back to normal browsing.
-- Qdrant/dependency failure produces an explicit RAG-disabled signal and
-  preserves normal browsing.
-- Arabic and English retrieval both preserve correct citations.
+1. **Search fallback for blocked banks** (AAIB, United Bank, EGBANK, Standard
+   Chartered, CBE) for stable facts such as products and charges. Not suitable
+   for daily exchange rates, which go stale.
+2. **Mark blocked banks in `bank_sites.json`** (from the access report) so the
+   agent goes straight to the fallback instead of hitting the firewall first.
+3. **Shared rate limiter** across concurrent tasks (`api/runner.py`), so two
+   users asking about one bank do not double its traffic.
+4. **Selenium fallback** uses insecure flags (`--disable-web-security`) and the
+   Browser Use fallback does not work; remove or fix both. Neither is on by
+   default.
+5. **Allow-listing** with the banks that block the agent, using the support or
+   event ID shown on their block page.
+6. **MIDBANK** was down; re-check it with `check_all_banks.py --only MIDBANK`.
+7. **Measure answer quality**, not only speed: a small set of questions per
+   bank with known correct answers, run before and after each change.
 
 ## Key files
 
-- `api/app.py`, `api/runner.py`, `api/schemas.py` — HTTP API, task/session
-  handling, and event shapes.
-- `agent/loop.py` — plan, sub-goal, validation, synthesis, and answer flow.
-- `agent/navigator.py`, `agent/link_selector.py` — live page navigation and
-  link choice.
-- `browsing/fetcher.py`, `browsing/extract_links.py` — HTML/PDF retrieval,
-  parsing, and link extraction.
-- `agent/session.py`, `agent/memory_store.py` — active in-memory conversation
-  sessions and currently-unwired SQLite helpers.
-- `agent/config.py` — default model, navigation budgets, answer options, and
-  RAG settings.
-- `frontend/index.html` — question input, progress display, answer, and source
-  rendering.
-- `rag/` — chunking, multilingual embeddings, Qdrant storage, and retrieval.
-
-
-## RAG status (updated)
-
-RAG is now effective: deps installed (qdrant-client, sentence-transformers), stable chunk IDs (no collisions), refresh replaces old chunks, per-PDF-page metadata, score + language filtering, opt-in pre-navigation retrieval (RAG_RETRIEVE_BEFORE_BROWSE). 13 new tests in tests/test_rag.py; full suite passes (exit 0). Server running on http://127.0.0.1:8000.
-
-### What is next
-- Enable RAG_RETRIEVE_BEFORE_BROWSE by default once navigation tests expect the saved-source hop.
-- Frontend status badge for saved-source vs live browse.
-- Re-vendor src/person_b and re-run validator_bench.py.
-- Synonym layer or LLM-in-validation for the two fees-hub paraphrase cases.
+- `api/app.py`, `api/runner.py`, `api/schemas.py` — HTTP API, task workers, event shapes.
+- `agent/loop.py` — plan, sub-goals, validation, synthesis, answer.
+- `agent/planner.py` — model planning and the single-figure cap.
+- `agent/navigator.py`, `agent/link_selector.py` — walking a site and choosing links.
+- `agent/banks.py`, `agent/bank_sites.json` — the bank registry and routing.
+- `browsing/fetcher.py`, `browsing/config.py` — opening pages, browser fallback, block detection.
+- `browsing/extract_links.py` — link extraction and URL normalisation.
+- `agent/session.py` — in-memory conversation sessions.
+- `rag/` — chunking, embeddings, Qdrant storage, retrieval.
+- `frontend/index.html` — the chat UI, including timing.
+- `scripts/check_all_banks.py`, `scripts/check_blocked_sites.py` — access checks.
