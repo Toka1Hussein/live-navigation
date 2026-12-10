@@ -1,0 +1,2 @@
+# Optional JavaScript rendering. Install Chromium with python -m playwright install chromium.
+playwright>=1.44,<2

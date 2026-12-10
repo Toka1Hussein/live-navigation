@@ -1,0 +1,107 @@
+[
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.woff2?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.woff?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.ttf?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.woff2?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.woff?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.ttf?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://www.google.com/recaptcha/api2/anchor?ar=1&k=6Le7OwUqAAAAAHwZioPG2EsnRWNEktFAMA_pU6mI&co=aHR0cHM6Ly93d3cubmJlLmNvbS5lZzo0NDM.&hl=en&v=iIMlVqyIGPIhVKfa-y7tyNNN&size=invisible&anchor-ms=20000&execute-ms=30000&ovv=CADq00gF&cb=d9a8vvf8k3my",
+    "resource_type": "document",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.nbe.com.eg/NBEeChannelManager/CallMW.aspx?TrackID=bb75c8dc-ef5c-4076-adf7-304d44f59e4b",
+    "resource_type": "xhr",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.nbe.com.eg/NBEeChannelManager/CallMW.aspx?TrackID=29b4b971-f9bc-4143-78ac-a761afc7f72c",
+    "resource_type": "xhr",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.nbe.com.eg/NBEeChannelManager/CallMW.aspx?TrackID=13db5416-ab3c-421e-68b2-4e79b2d9cd83",
+    "resource_type": "xhr",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.nbe.com.eg/NBEeChannelManager/CallMW.aspx?TrackID=eeb66ff5-222e-4e7a-3b55-9eb6564556f9",
+    "resource_type": "xhr",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.nbe.com.eg/NBEeChannelManager/CallMW.aspx?TrackID=4815eb80-45f1-49bd-bf04-cd8b72b992f6",
+    "resource_type": "xhr",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.nbe.com.eg/NBEeChannelManager/CallMW.aspx?TrackID=269eb339-ce19-4614-b347-95629971575d",
+    "resource_type": "xhr",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.nbe.com.eg/NBEeChannelManager/CallMW.aspx?TrackID=46c83435-631b-48f8-2dd5-9239ef02696f",
+    "resource_type": "xhr",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.google.com.eg/ads/ga-audiences?v=1&t=sr&slf_rd=1&_r=4&tid=G-846S4F2DVN&cid=1441307791.1796856611&gtm=45je6c80v887232502za20oxf1&rcb=15&aip=1&dma=0&gcs=G1--&gcd=13l3l3R3l5l1&npa=0&frm=0&tag_exp=115616985~115938466~115938468~117776795~120213116~120385422~124706729~124706737&z=297036227",
+    "resource_type": "image",
+    "failure": "csp"
+  },
+  {
+    "url": "https://www.google.com/measurement/conversion?random=1796856611167&cv=11&tid=G-846S4F2DVN&fst=1796856611167&fmt=8&en=page_view&gtm=45je6c80v887232502za20oxecxf1&gcs=G1--&gcd=13l3l3R3l5l1&dma=0&tag_exp=115616985~115938466~115938468~117776795~120213116~120385422~124706729~124706737&u_w=1280&u_h=720&url=https%3A%2F%2Fwww.nbe.com.eg%2FNBE%2FE%2F&gacid=1441307791.1796856611&hn=www.googleadservices.com&frm=0&tiba=National%20Bank%20of%20Egypt%20-%20Home&npa=0&pscdl=noapi&auid=1470637873.1796856611&uaa=x86&uab=64&uafvl=Chromium%3B158.0.8127.108%7CNot.A%252FBrand%3B24.0.0.0%7CGoogle%2520Chrome%3B158.0.8127.108&uamb=0&uam=&uap=Windows&uapv=10.0.0&uaw=0&rcb=15",
+    "resource_type": "fetch",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.google.com/measurement/conversion?random=1796856611167&cv=11&tid=G-846S4F2DVN&fst=1796856611167&fmt=8&en=first_visit&gtm=45je6c80v887232502za20oxecxf1&gcs=G1--&gcd=13l3l3R3l5l1&dma=0&tag_exp=115616985~115938466~115938468~117776795~120213116~120385422~124706729~124706737&u_w=1280&u_h=720&url=https%3A%2F%2Fwww.nbe.com.eg%2FNBE%2FE%2F&gacid=1441307791.1796856611&hn=www.googleadservices.com&frm=0&tiba=National%20Bank%20of%20Egypt%20-%20Home&npa=0&pscdl=noapi&auid=1470637873.1796856611&uaa=x86&uab=64&uafvl=Chromium%3B158.0.8127.108%7CNot.A%252FBrand%3B24.0.0.0%7CGoogle%2520Chrome%3B158.0.8127.108&uamb=0&uam=&uap=Windows&uapv=10.0.0&uaw=0&rcb=15",
+    "resource_type": "fetch",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.google.com/measurement/conversion?random=1796856611167&cv=11&tid=G-846S4F2DVN&fst=1796856611167&fmt=8&en=session_start&gtm=45je6c80v887232502za20oxecxf1&gcs=G1--&gcd=13l3l3R3l5l1&dma=0&tag_exp=115616985~115938466~115938468~117776795~120213116~120385422~124706729~124706737&u_w=1280&u_h=720&url=https%3A%2F%2Fwww.nbe.com.eg%2FNBE%2FE%2F&gacid=1441307791.1796856611&hn=www.googleadservices.com&frm=0&tiba=National%20Bank%20of%20Egypt%20-%20Home&npa=0&pscdl=noapi&auid=1470637873.1796856611&uaa=x86&uab=64&uafvl=Chromium%3B158.0.8127.108%7CNot.A%252FBrand%3B24.0.0.0%7CGoogle%2520Chrome%3B158.0.8127.108&uamb=0&uam=&uap=Windows&uapv=10.0.0&uaw=0&rcb=15",
+    "resource_type": "fetch",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://analytics.google.com/g/collect?v=2&tid=G-846S4F2DVN&gtm=45je6c80v887232502za20oxf1&_p=1796856609209&_gaz=1&gcs=G1--&gcd=13l3l3R3l5l1&npa=0&dma=0&ecid=1696166338&_eu=AAAIAGAC&_prs=ok&cid=1441307791.1796856611&ec_mode=a&frm=0&pscdl=noapi&rcb=15&sr=1280x720&uaa=x86&uab=64&uafvl=Chromium%3B158.0.8127.108%7CNot.A%252FBrand%3B24.0.0.0%7CGoogle%2520Chrome%3B158.0.8127.108&uam=&uamb=0&uap=Windows&uapv=10.0.0&uaw=0&ul=en-us&gaf=2&_s=1&tag_exp=115616985~115938466~115938468~117776795~120213116~120385422~124706729~124706737&sid=1796856611&sct=1&seg=0&dl=https%3A%2F%2Fwww.nbe.com.eg%2FNBE%2FE%2F&dt=National%20Bank%20of%20Egypt%20-%20Home&en=page_view&_fv=2&_nsi=1&_ss=2&_c=1&tfd=5735",
+    "resource_type": "fetch",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://stats.g.doubleclick.net/g/collect?v=2&tid=G-846S4F2DVN&cid=1441307791.1796856611&gtm=45je6c80v887232502za20oxf1&rcb=15&aip=1&dma=0&gcs=G1--&gcd=13l3l3R3l5l1&npa=0&frm=0&tag_exp=115616985~115938466~115938468~117776795~120213116~120385422~124706729~124706737",
+    "resource_type": "ping",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.google.com/g/collect?v=2&tid=G-846S4F2DVN&gtm=45je6c80v887232502za20oxf1&_p=1796856609209&_gaz=1&gcs=G1--&gcd=13l3l3R3l5l1&npa=0&dma=0&ecid=1696166338&_eu=AAAIAGAC&_prs=ok&cid=1441307791.1796856611&ec_mode=a&frm=0&pscdl=noapi&rcb=15&sr=1280x720&uaa=x86&uab=64&uafvl=Chromium%3B158.0.8127.108%7CNot.A%252FBrand%3B24.0.0.0%7CGoogle%2520Chrome%3B158.0.8127.108&uam=&uamb=0&uap=Windows&uapv=10.0.0&uaw=0&ul=en-us&gaf=3&_s=1&tag_exp=115616985~115938466~115938468~117776795~120213116~120385422~124706729~124706737&sid=1796856611&sct=1&seg=0&dl=https%3A%2F%2Fwww.nbe.com.eg%2FNBE%2FE%2F&dt=National%20Bank%20of%20Egypt%20-%20Home&en=page_view&_fv=2&_nsi=1&_ss=2&_c=1&tfd=5735",
+    "resource_type": "fetch",
+    "failure": "net::ERR_FAILED"
+  }
+]

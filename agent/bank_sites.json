@@ -1,0 +1,506 @@
+[
+  {
+    "name": "CIB",
+    "homepage": "https://www.cibeg.com/",
+    "aliases": [
+      "commercial international bank",
+      "cib",
+      "البنك التجاري الدولي",
+      "بنك التجاري الدولي",
+      "التجاري الدولي"
+    ]
+  },
+  {
+    "name": "QNB Egypt",
+    "homepage": "https://www.qnb.com.eg/",
+    "aliases": [
+      "qatar national bank",
+      "qnb al ahli",
+      "qnb egypt",
+      "qnb",
+      "بنك القطري الأهلي مصر",
+      "بنك قطر الوطني",
+      "قطر الوطني الأهلي",
+      "القطري الأهلي",
+      "بنك الأهلي القطري",
+      "البنك الأهلي القطري",
+      "الأهلي القطري"
+    ]
+  },
+  {
+    "name": "National Bank of Egypt",
+    "homepage": "https://www.nbe.com.eg/",
+    "aliases": [
+      "national bank of egypt",
+      "nbe",
+      "البنك الأهلي المصري",
+      "بنك الأهلي المصري",
+      "الأهلي المصري",
+      "بنك الأهلي",
+      "البنك الأهلي",
+      "الأهلي",
+      "البنك الاهلى",
+      "بنك الاهلى",
+      "الأهلي في مصر"
+    ]
+  },
+  {
+    "name": "Banque Misr",
+    "homepage": "https://www.banquemisr.com/",
+    "aliases": [
+      "banque misr",
+      "bank misr",
+      "bank masr",
+      "بنك مصر"
+    ],
+    "localized_homepages": {
+      "ar": "https://www.banquemisr.com/?sc_lang=ar-EG"
+    }
+  },
+  {
+    "name": "Arab International Bank",
+    "homepage": "https://www.aib.com.eg/",
+    "aliases": [
+      "arab international bank",
+      "aib",
+      "المصرف العربي الدولي"
+    ]
+  },
+  {
+    "name": "Arab African International Bank",
+    "homepage": "https://www.aaib.com/",
+    "aliases": [
+      "arab african international bank",
+      "arab african internaional bank",
+      "aaib",
+      "البنك العربي الأفريقي الدولي",
+      "البنك العربي الأفريقي",
+      "العربي الأفريقي",
+      "البنك العربي الإفريقي"
+    ],
+    "localized_homepages": {
+      "ar": "https://aaib.com/ar/personal"
+    }
+  },
+  {
+    "name": "Egyptian Arab Land Bank",
+    "homepage": "https://www.eal-bank.com/",
+    "aliases": [
+      "egyptian arab land bank",
+      "ealb",
+      "البنك العقاري المصري العربي",
+      "العقاري المصري العربي",
+      "البنك العقاري"
+    ]
+  },
+  {
+    "name": "Agricultural Bank of Egypt",
+    "homepage": "https://abe.com.eg/",
+    "aliases": [
+      "agricultural bank of egypt",
+      "agriculture bank of egypt",
+      "abe",
+      "البنك الزراعي المصري",
+      "البنك الزراعي",
+      "بنك التنمية والائتمان الزراعي",
+      "principal bank for development and agricultural credit",
+      "pbdac"
+    ]
+  },
+  {
+    "name": "Industrial Development Bank",
+    "homepage": "https://idb.com.eg/",
+    "aliases": [
+      "industrial development bank",
+      "idb",
+      "industrial development and workers bank",
+      "بنك التنمية الصناعية",
+      "التنمية الصناعية",
+      "بنك التنمية الصناعية والعمال المصري"
+    ]
+  },
+  {
+    "name": "Banque du Caire",
+    "homepage": "https://www.bdc.com.eg/",
+    "aliases": [
+      "banque du caire",
+      "bank of cairo",
+      "cairo bank",
+      "bdc",
+      "بنك القاهرة"
+    ]
+  },
+  {
+    "name": "The United Bank",
+    "homepage": "https://www.theubeg.com/",
+    "aliases": [
+      "the united bank",
+      "united bank",
+      "ub",
+      "المصرف المتحد",
+      "بنك المصرف المتحد"
+    ]
+  },
+  {
+    "name": "ALEXBANK",
+    "homepage": "https://www.alexbank.com/",
+    "aliases": [
+      "alexbank",
+      "alex bank",
+      "bank of alexandria",
+      "بنك الإسكندرية",
+      "بنك الاسكندرية"
+    ]
+  },
+  {
+    "name": "MIDBANK",
+    "homepage": "https://www.midbank.com.eg/",
+    "aliases": [
+      "midbank",
+      "mid bank",
+      "misr iran development bank",
+      "midb",
+      "ميد بنك",
+      "ميدبنك",
+      "بنك مصر إيران للتنمية"
+    ]
+  },
+  {
+    "name": "Attijariwafa Bank Egypt",
+    "homepage": "https://www.attijariwafabank.com.eg/",
+    "aliases": [
+      "attijariwafa bank",
+      "attijariwafa bank egypt",
+      "attijari wafa bank",
+      "awb",
+      "التجاري وفا بنك",
+      "بنك التجاري وفا",
+      "التجاري وفا بنك إيجيبت",
+      "barclays egypt",
+      "بنك باركليز مصر"
+    ]
+  },
+  {
+    "name": "SAIB Bank",
+    "homepage": "https://saib.com.eg/",
+    "aliases": [
+      "saib",
+      "saib bank",
+      "societe arabe internationale de banque",
+      "بنك الشركة المصرفية العربية الدولية",
+      "الشركة المصرفية العربية الدولية",
+      "بنك سايب",
+      "سايب"
+    ]
+  },
+  {
+    "name": "Credit Agricole Egypt",
+    "homepage": "https://www.ca-egypt.com/",
+    "aliases": [
+      "credit agricole",
+      "crédit agricole",
+      "credit agricole egypt",
+      "ca egypt",
+      "cae",
+      "كريدي أجريكول",
+      "كريدي اجريكول",
+      "بنك كريدي أجريكول مصر"
+    ]
+  },
+  {
+    "name": "Emirates NBD Egypt",
+    "homepage": "https://www.emiratesnbd.com.eg/",
+    "aliases": [
+      "emirates nbd",
+      "emirates nbd egypt",
+      "enbd",
+      "بنك الإمارات دبي الوطني",
+      "الإمارات دبي الوطني مصر",
+      "bnp paribas egypt",
+      "بي إن بي باريبا مصر"
+    ]
+  },
+  {
+    "name": "Suez Canal Bank",
+    "homepage": "https://scbank.com.eg/",
+    "aliases": [
+      "suez canal bank",
+      "scb",
+      "بنك قناة السويس"
+    ]
+  },
+  {
+    "name": "Bank NXT",
+    "homepage": "https://www.banknxteg.com/en",
+    "aliases": [
+      "bank nxt",
+      "nxt bank",
+      "banknxt",
+      "nxt",
+      "arab investment bank",
+      "ai bank",
+      "aibank",
+      "بنك نكست",
+      "نكست بنك",
+      "بنك الاستثمار العربي"
+    ]
+  },
+  {
+    "name": "Al Ahli Bank of Kuwait - Egypt",
+    "homepage": "https://www.abkegypt.com/",
+    "aliases": [
+      "al ahli bank of kuwait",
+      "al ahli bank of kuwait egypt",
+      "abk",
+      "abk egypt",
+      "البنك الأهلي الكويتي",
+      "الأهلي الكويتي",
+      "بنك بيريوس مصر",
+      "piraeus bank egypt"
+    ]
+  },
+  {
+    "name": "FABMISR",
+    "homepage": "https://www.fabmisr.com.eg/",
+    "aliases": [
+      "fabmisr",
+      "fab misr",
+      "first abu dhabi bank misr",
+      "first abu dhabi bank egypt",
+      "fab egypt",
+      "fab",
+      "بنك أبوظبي الأول مصر",
+      "بنك أبو ظبي الأول",
+      "بنك أبوظبي الأول",
+      "bank audi egypt",
+      "بنك عوده مصر",
+      "بنك عودة مصر"
+    ]
+  },
+  {
+    "name": "Kuwait Finance House Egypt",
+    "homepage": "https://eg.kfh.com/",
+    "aliases": [
+      "kuwait finance house",
+      "kuwait finance house egypt",
+      "kfh",
+      "kfh egypt",
+      "ahli united bank egypt",
+      "aub egypt",
+      "aub",
+      "بيت التمويل الكويتي",
+      "بنك بيت التمويل الكويتي مصر",
+      "البنك الأهلي المتحد",
+      "الأهلي المتحد مصر"
+    ]
+  },
+  {
+    "name": "Faisal Islamic Bank of Egypt",
+    "homepage": "https://www.faisalbank.com.eg/",
+    "aliases": [
+      "faisal islamic bank",
+      "faisal islamic bank of egypt",
+      "faisal bank",
+      "fibe",
+      "بنك فيصل الإسلامي المصري",
+      "بنك فيصل الإسلامي",
+      "بنك فيصل الاسلامي",
+      "بنك فيصل"
+    ]
+  },
+  {
+    "name": "Housing and Development Bank",
+    "homepage": "https://www.hdb-egy.com/",
+    "aliases": [
+      "housing and development bank",
+      "housing & development bank",
+      "hdb",
+      "بنك التعمير والإسكان",
+      "بنك التعمير والاسكان",
+      "التعمير والإسكان"
+    ]
+  },
+  {
+    "name": "Al Baraka Bank Egypt",
+    "homepage": "https://www.albaraka.com.eg/",
+    "aliases": [
+      "al baraka bank",
+      "albaraka bank",
+      "al baraka bank egypt",
+      "albaraka egypt",
+      "بنك البركة",
+      "بنك البركة مصر",
+      "البركة مصر"
+    ]
+  },
+  {
+    "name": "National Bank of Kuwait - Egypt",
+    "homepage": "https://www.nbk.com/egypt/",
+    "aliases": [
+      "national bank of kuwait",
+      "national bank of kuwait egypt",
+      "nbk",
+      "nbk egypt",
+      "بنك الكويت الوطني",
+      "بنك الكويت الوطني مصر",
+      "بنك الوطني المصري",
+      "al watany bank of egypt"
+    ],
+    "localized_homepages": {
+      "ar": "https://www.nbk.com/ar/egypt.html"
+    }
+  },
+  {
+    "name": "Abu Dhabi Islamic Bank - Egypt",
+    "homepage": "https://www.adib.eg/",
+    "aliases": [
+      "abu dhabi islamic bank",
+      "abu dhabi islamic bank egypt",
+      "adib",
+      "adib egypt",
+      "مصرف أبوظبي الإسلامي",
+      "مصرف أبو ظبي الإسلامي",
+      "بنك أبوظبي الإسلامي",
+      "national bank for development",
+      "البنك الوطني للتنمية"
+    ]
+  },
+  {
+    "name": "Abu Dhabi Commercial Bank - Egypt",
+    "homepage": "https://www.adcb.com.eg/",
+    "aliases": [
+      "abu dhabi commercial bank",
+      "abu dhabi commercial bank egypt",
+      "adcb",
+      "adcb egypt",
+      "بنك أبوظبي التجاري",
+      "بنك أبو ظبي التجاري",
+      "union national bank egypt",
+      "بنك الاتحاد الوطني مصر"
+    ]
+  },
+  {
+    "name": "EGBANK",
+    "homepage": "https://www.eg-bank.com/",
+    "aliases": [
+      "egbank",
+      "eg bank",
+      "egyptian gulf bank",
+      "egb",
+      "البنك المصري الخليجي",
+      "بنك المصري الخليجي",
+      "إي جي بنك",
+      "اي جي بنك"
+    ]
+  },
+  {
+    "name": "HSBC Egypt",
+    "homepage": "https://www.hsbc.com.eg/",
+    "aliases": [
+      "hsbc",
+      "hsbc egypt",
+      "hsbc bank egypt",
+      "hongkong and shanghai banking corporation",
+      "بنك إتش إس بي سي",
+      "بنك اتش اس بي سي",
+      "بنك HSBC مصر"
+    ]
+  },
+  {
+    "name": "Bank ABC Egypt",
+    "homepage": "https://www.bank-abc.com/en/CountrySites/Egypt/",
+    "aliases": [
+      "bank abc",
+      "bank abc egypt",
+      "abc bank",
+      "arab banking corporation",
+      "abc egypt",
+      "abc",
+      "بنك المؤسسة العربية المصرفية",
+      "المؤسسة العربية المصرفية",
+      "بنك ABC",
+      "بنك بلوم مصر",
+      "blom bank egypt"
+    ]
+  },
+  {
+    "name": "EBank",
+    "homepage": "https://ebank.com.eg/",
+    "aliases": [
+      "ebank",
+      "e bank",
+      "export development bank of egypt",
+      "ebe",
+      "البنك المصري لتنمية الصادرات",
+      "بنك تنمية الصادرات",
+      "بنك المصري لتنمية الصادرات",
+      "إي بنك"
+    ]
+  },
+  {
+    "name": "Citibank Egypt",
+    "homepage": "https://www.citibank.com/eg/",
+    "aliases": [
+      "citibank",
+      "citibank egypt",
+      "citi",
+      "citi bank",
+      "سيتي بنك",
+      "سيتي بنك مصر",
+      "بنك سيتي"
+    ]
+  },
+  {
+    "name": "Arab Bank Egypt",
+    "homepage": "https://www.arabbank.com.eg/",
+    "aliases": [
+      "arab bank",
+      "arab bank egypt",
+      "arab bank plc",
+      "البنك العربي",
+      "البنك العربي مصر",
+      "بنك العربي"
+    ]
+  },
+  {
+    "name": "Mashreq Egypt",
+    "homepage": "https://www.mashreq.com/egypt/",
+    "aliases": [
+      "mashreq",
+      "mashreq bank",
+      "mashreq egypt",
+      "mashreq bank egypt",
+      "بنك المشرق",
+      "المشرق مصر",
+      "مشرق بنك"
+    ]
+  },
+  {
+    "name": "Standard Chartered Egypt",
+    "homepage": "https://www.sc.com/eg/",
+    "aliases": [
+      "standard chartered",
+      "standard chartered bank",
+      "standard chartered egypt",
+      "sc egypt",
+      "بنك ستاندرد تشارترد",
+      "ستاندرد تشارترد",
+      "بنك ستاندرد تشارترد مصر"
+    ]
+  },
+  {
+    "name": "Central Bank of Egypt",
+    "homepage": "https://www.cbe.org.eg/",
+    "aliases": [
+      "central bank of egypt",
+      "cbe",
+      "egyptian central bank",
+      "central bank egypt",
+      "البنك المركزي المصري",
+      "البنك المركزى المصرى",
+      "البنك المركزي",
+      "البنك المركزى",
+      "المركزي المصري"
+    ]
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "url": "https://www.nbe.com.eg/NBE/E/#/EN/Home",
+  "final_url": "https://www.nbe.com.eg/NBE/E/#/EN/Home",
+  "attempt": 0,
+  "timestamp": 1796856602324,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "console_log_count": 98,
+  "failed_request_count": 12,
+  "page_error_count": 2
+}

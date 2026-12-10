@@ -1,0 +1,57 @@
+[
+  {
+    "url": "https://chatbot.banquemisr.com/js/bank-misr.js",
+    "resource_type": "script",
+    "failure": "net::ERR_BLOCKED_BY_ORB"
+  },
+  {
+    "url": "https://maps.googleapis.com/maps/vt?pb=!1m5!1m4!1i10!2i599!3i432!4i256!2m3!1e0!2sm!3i806573344!3m13!2sen-US!3sUS!5e18!12m5!1e68!2m2!1sset!2sRoadmap!4e2!12m3!1e37!2m1!1ssmartmaps!4e0!5m1!1e3!23i46991212!23i47054750!23i47083502&key=AIzaSyBJNBLwYQwlELZDqBHJVXEJ5yuTZ-axOCY&token=79751",
+    "resource_type": "image",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "url": "https://maps.googleapis.com/maps/vt?pb=!1m5!1m4!1i10!2i598!3i432!4i256!2m3!1e0!2sm!3i806573344!3m13!2sen-US!3sUS!5e18!12m5!1e68!2m2!1sset!2sRoadmap!4e2!12m3!1e37!2m1!1ssmartmaps!4e0!5m1!1e3!23i46991212!23i47054750!23i47083502&key=AIzaSyBJNBLwYQwlELZDqBHJVXEJ5yuTZ-axOCY&token=71758",
+    "resource_type": "image",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "url": "https://maps.googleapis.com/maps/vt?pb=!1m5!1m4!1i10!2i598!3i431!4i256!2m3!1e0!2sm!3i806573344!3m13!2sen-US!3sUS!5e18!12m5!1e68!2m2!1sset!2sRoadmap!4e2!12m3!1e37!2m1!1ssmartmaps!4e0!5m1!1e3!23i46991212!23i47054750!23i47083502&key=AIzaSyBJNBLwYQwlELZDqBHJVXEJ5yuTZ-axOCY&token=24278",
+    "resource_type": "image",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "url": "https://maps.googleapis.com/maps/vt?pb=!1m5!1m4!1i10!2i599!3i431!4i256!2m3!1e0!2sm!3i806573344!3m13!2sen-US!3sUS!5e18!12m5!1e68!2m2!1sset!2sRoadmap!4e2!12m3!1e37!2m1!1ssmartmaps!4e0!5m1!1e3!23i46991212!23i47054750!23i47083502&key=AIzaSyBJNBLwYQwlELZDqBHJVXEJ5yuTZ-axOCY&token=32271",
+    "resource_type": "image",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "url": "https://maps.googleapis.com/maps/vt?pb=!1m5!1m4!1i10!2i600!3i431!4i256!2m3!1e0!2sm!3i806573344!3m13!2sen-US!3sUS!5e18!12m5!1e68!2m2!1sset!2sRoadmap!4e2!12m3!1e37!2m1!1ssmartmaps!4e0!5m1!1e3!23i46991212!23i47054750!23i47083502&key=AIzaSyBJNBLwYQwlELZDqBHJVXEJ5yuTZ-axOCY&token=64111",
+    "resource_type": "image",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "url": "https://maps.googleapis.com/maps/vt?pb=!1m5!1m4!1i10!2i600!3i432!4i256!2m3!1e0!2sm!3i806573344!3m13!2sen-US!3sUS!5e18!12m5!1e68!2m2!1sset!2sRoadmap!4e2!12m3!1e37!2m1!1ssmartmaps!4e0!5m1!1e3!23i46991212!23i47054750!23i47083502&key=AIzaSyBJNBLwYQwlELZDqBHJVXEJ5yuTZ-axOCY&token=111591",
+    "resource_type": "image",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "url": "https://maps.googleapis.com/maps/vt?pb=!1m5!1m4!1i10!2i600!3i433!4i256!2m3!1e0!2sm!3i806573344!3m13!2sen-US!3sUS!5e18!12m5!1e68!2m2!1sset!2sRoadmap!4e2!12m3!1e37!2m1!1ssmartmaps!4e0!5m1!1e3!23i46991212!23i47054750!23i47083502&key=AIzaSyBJNBLwYQwlELZDqBHJVXEJ5yuTZ-axOCY&token=28000",
+    "resource_type": "image",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "url": "https://maps.googleapis.com/maps/vt?pb=!1m5!1m4!1i10!2i599!3i433!4i256!2m3!1e0!2sm!3i806573344!3m13!2sen-US!3sUS!5e18!12m5!1e68!2m2!1sset!2sRoadmap!4e2!12m3!1e37!2m1!1ssmartmaps!4e0!5m1!1e3!23i46991212!23i47054750!23i47083502&key=AIzaSyBJNBLwYQwlELZDqBHJVXEJ5yuTZ-axOCY&token=127231",
+    "resource_type": "image",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "url": "https://maps.googleapis.com/maps/vt?pb=!1m5!1m4!1i10!2i598!3i433!4i256!2m3!1e0!2sm!3i806573344!3m13!2sen-US!3sUS!5e18!12m5!1e68!2m2!1sset!2sRoadmap!4e2!12m3!1e37!2m1!1ssmartmaps!4e0!5m1!1e3!23i46991212!23i47054750!23i47083502&key=AIzaSyBJNBLwYQwlELZDqBHJVXEJ5yuTZ-axOCY&token=119238",
+    "resource_type": "image",
+    "failure": "net::ERR_ABORTED"
+  },
+  {
+    "url": "https://chatbot.banquemisr.com/banquemisr/download/chatAttach/642834e507412a2dc03f0560",
+    "resource_type": "image",
+    "failure": "net::ERR_BLOCKED_BY_ORB"
+  }
+]

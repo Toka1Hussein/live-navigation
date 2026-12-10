@@ -1,0 +1,13 @@
+{
+  "url": "https://ebank.com.eg/",
+  "final_url": "https://ebank.com.eg/",
+  "attempt": 0,
+  "timestamp": 1796861651282,
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "console_log_count": 82,
+  "failed_request_count": 0,
+  "page_error_count": 0
+}

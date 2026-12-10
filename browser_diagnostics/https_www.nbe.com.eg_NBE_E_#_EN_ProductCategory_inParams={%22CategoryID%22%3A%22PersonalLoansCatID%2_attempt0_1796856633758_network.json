@@ -1,0 +1,42 @@
+[
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.woff2?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.woff?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.ttf?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.woff2?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.woff?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://embed.tawk.to/_s/v4/assets/fonts/tawk-font-icon-2.ttf?55755728=",
+    "resource_type": "font",
+    "failure": "csp"
+  },
+  {
+    "url": "https://www.google.com/recaptcha/api2/anchor?ar=1&k=6Le7OwUqAAAAAHwZioPG2EsnRWNEktFAMA_pU6mI&co=aHR0cHM6Ly93d3cubmJlLmNvbS5lZzo0NDM.&hl=en&v=iIMlVqyIGPIhVKfa-y7tyNNN&size=invisible&anchor-ms=20000&execute-ms=30000&ovv=CADq00gF&cb=scghgzjm2o13",
+    "resource_type": "document",
+    "failure": "net::ERR_FAILED"
+  },
+  {
+    "url": "https://www.google.com.eg/ads/ga-audiences?v=1&t=sr&slf_rd=1&_r=4&tid=G-846S4F2DVN&cid=1705702172.1796856626&gtm=45je6c80v887232502za20oxf1&rcb=0&aip=1&dma=0&gcs=G1--&gcd=13l3l3R3l5l1&npa=0&frm=0&tag_exp=115938466~115938469~117776795~120213116~120385422~124706729~124706737~124896444&z=1218685692",
+    "resource_type": "image",
+    "failure": "csp"
+  }
+]
