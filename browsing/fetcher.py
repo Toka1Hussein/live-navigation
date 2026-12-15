@@ -47,6 +47,7 @@ Concurrency
 
 from __future__ import annotations
 
+import base64
 import io
 import logging
 import os
@@ -66,7 +67,14 @@ import requests
 from bs4.element import Comment, NavigableString, Tag
 
 from browsing import config
-from browsing.extract_links import canonical_key, extract_links, make_soup, normalize_url
+from browsing.extract_links import (
+    canonical_key,
+    extract_links,
+    is_pdf_hint,
+    link_language,
+    make_soup,
+    normalize_url,
+)
 from browsing.rtl import (
     fix_table_row,
     looks_visual_order,
@@ -520,6 +528,13 @@ class Fetcher:
         self._cache: dict[str, PageDict] = {}
         self._menu_cache: dict[str, list[dict[str, Any]]] = {}
         self._failed_renders: set[str] = set()
+        # Cookies the site gave our browser during this run. Reused for the
+        # next page, as any browser does, so a site that checks the browser
+        # once does not make every single page pay for that check again.
+        self._browser_state: dict[str, Any] | None = None
+        # Where the browser ended up for each page it opened. A script redirect
+        # (nbe.com.eg/ -> /NBE/E/#/EN/Home) changes what relative links mean.
+        self._landed: dict[str, str] = {}
         self._robots: dict[str, tuple[RobotFileParser, float]] = {}
         self._stats = {
             "fetches": 0,
@@ -847,9 +862,26 @@ class Fetcher:
         block = block_reason(text, len(links))
         if block is not None:
             return self._retry_blocked_in_browser(requested, final_url, status, block)
+        browser_allowed = self._allow_browser
+        if browser_allowed and is_pdf_hint(final_url) and is_empty_page(raw_html):
+            # CIB answers a plain request for a PDF with its empty check page.
+            # Opened as a page, the browser only shows its own PDF viewer.
+            document, pdf_error = self._pdf_through_browser(requested, final_url)
+            if document is not None:
+                return document, 0
+            return self._failure(requested, final_url, status, f"PDF not available: {pdf_error}", content_type="pdf"), 0
         raw_html, text, link_count, render_mode = self._maybe_escalate(
             final_url, raw_html, text, len(links)
         )
+        if render_mode != "requests":
+            final_url = self._landed_url(final_url)
+        if browser_allowed and not link_count and is_empty_page(raw_html):
+            # Nothing to read and nowhere to go. Reporting this as ok=True made
+            # a page that never loaded look like a bank with no answer.
+            return (
+                self._failure(requested, final_url, status, EMPTY_PAGE_ERROR, content_type="html"),
+                0,
+            )
 
         return (
             PageDict(
@@ -875,11 +907,17 @@ class Fetcher:
         if not self._allow_browser or url in self._failed_renders or urlsplit(url).path.lower().endswith(".pdf"):
             return self._failure(requested, url, 0, error), 0
         logger.info("plain request failed for %s (%s) -- trying once in a real browser", url, error)
+        if is_pdf_hint(url):
+            document, pdf_error = self._pdf_through_browser(requested, url)
+            if document is not None:
+                return document, 0
+            return self._failure(requested, url, 0, f"{error}; browser: {pdf_error}", content_type="pdf"), 0
         self._stats["escalations"] += 1
         rendered, browser_error, render_mode = self._render_with_fallbacks(url)
         if rendered is None:
             self._failed_renders.add(url)
             return self._failure(requested, url, 0, f"{error}; browser: {browser_error}"), 0
+        url = self._landed_url(url)
         text = html_to_text(rendered)
         links = extract_links(rendered, url, language=self.language, allowed_domain=self.allowed_domain)
         block = block_reason(text, len(links))
@@ -916,6 +954,18 @@ class Fetcher:
         """
         self._stats["blocked"] += 1
         detail = reason
+        if self._allow_browser and is_pdf_hint(url) and url not in self._failed_renders:
+            # A PDF cannot be rendered as a page; let the browser download it.
+            document, pdf_error = self._pdf_through_browser(requested, url)
+            if document is not None:
+                self._stats["unblocked_by_browser"] += 1
+                return document, 0
+            detail = f"{reason}; browser: {pdf_error}"
+            logger.warning("blocked by site protection: %s (%s)", url, detail)
+            return (
+                self._failure(requested, url, status, f"{BLOCKED_ERROR_PREFIX} {detail}", content_type="pdf"),
+                0,
+            )
         if self._allow_browser and url not in self._failed_renders:
             logger.info("site protection refused %s (%s) -- trying once in a real browser", url, reason)
             self._stats["escalations"] += 1
@@ -924,6 +974,7 @@ class Fetcher:
                 self._failed_renders.add(url)
                 detail = f"{reason}; browser: {error}"
             else:
+                url = self._landed_url(url)
                 text = html_to_text(rendered)
                 links = extract_links(rendered, url, language=self.language, allowed_domain=self.allowed_domain)
                 still_blocked = block_reason(text, len(links))
@@ -991,7 +1042,7 @@ class Fetcher:
             return raw_html, text, link_count, "requests"
 
         new_text = html_to_text(rendered)
-        new_count = len(extract_links(rendered, url, language=self.language, allowed_domain=self.allowed_domain))
+        new_count = len(extract_links(rendered, self._landed_url(url), language=self.language, allowed_domain=self.allowed_domain))
         bindings_resolved = reason == "unrendered template bindings" and "{{" not in new_text
         rates_rendered = reason == "exchange page without populated rates" and has_exchange_rate_rows(new_text)
         if not (bindings_resolved or rates_rendered) and len(new_text) <= len(text) and new_count <= link_count:
@@ -1070,6 +1121,149 @@ class Fetcher:
                 continue
         return list(found.values())
 
+    def _discover_card_button_links(self, page: Any, start_url: str) -> list[dict]:
+        """Where do the page's "Find more" buttons lead?
+
+        Some sites (NBE's product cards) use a <button> with a click handler
+        instead of a link, so there is no href to read. Each such button is
+        clicked while the Navigation API records the destination and cancels
+        the move, so the page stays where it is. Two kinds are tried: generic
+        "more" buttons inside a card (labelled with the card's heading) and
+        buttons that are menu entries in a list ("Fees And Charges"). "Apply",
+        "Login" and the like are skipped, and the caller is already blocking
+        page loads and POSTs.
+        """
+        try:
+            raw = page.evaluate(_CARD_BUTTONS_JS, sorted(config.GENERIC_LINK_LABELS))
+        except Exception as exc:
+            logger.debug("card button discovery failed for %s: %s", start_url, exc)
+            return []
+        links: dict[str, dict] = {}
+        for item in raw if isinstance(raw, list) else []:
+            target = normalize_url(
+                item["url"], start_url, language=self.language, allowed_domain=self.allowed_domain,
+            )
+            if target is None or canonical_key(target) == canonical_key(start_url):
+                continue
+            key = canonical_key(target)
+            links.setdefault(key, {
+                "label": item["label"], "url": target, "key": key, "source": "body",
+                "is_pdf": is_pdf_hint(target), "language": link_language(target, item["label"]),
+            })
+        if links:
+            logger.info("found %d destinations behind buttons on %s", len(links), start_url)
+        return list(links.values())
+
+    def _landed_url(self, url: str) -> str:
+        """The address the browser ended on when it opened ``url``."""
+        landed = self._landed.get(url)
+        if not landed:
+            return url
+        return normalize_url(
+            landed, url, language=config.LANGUAGE_ANY, allowed_domain=self.allowed_domain,
+        ) or url
+
+    def _pdf_through_browser(self, requested: str, url: str) -> tuple[PageDict | None, str | None]:
+        """A PDF page read from a browser download, or ``(None, why not)``."""
+        self._stats["escalations"] += 1
+        content, error = self._download_pdf_with_browser(url)
+        if content is None:
+            self._failed_renders.add(url)
+            return None, error
+        self._stats["escalations_helped"] += 1
+        self._stats["pdfs"] += 1
+        pdf_pages, text, text_error = pdf_pages_text(content)
+        return PageDict(
+            url=url, requested_url=requested, status=200, ok=bool(text), content_type="pdf",
+            raw_html=None, text=text, fetched_at=_now(), render_mode="playwright",
+            error=None if text else text_error, _pdf_pages=pdf_pages,
+        ), None
+
+    def _download_pdf_with_browser(self, url: str) -> tuple[bytes | None, str | None]:
+        """Download one PDF from inside the site, as a visitor's browser would.
+
+        Opens a page of the site, then has that page request the file. When the
+        run already has the site's cookies, the tiny robots.txt is enough; if
+        that does not work, or there are none yet, the front page is opened.
+        Anything that is not a PDF is reported as a refusal.
+        """
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            return None, "playwright is not installed; install requirements-browser.txt"
+        parts = urlsplit(url)
+        channel = (os.environ.get("BM_PLAYWRIGHT_CHANNEL") or "auto").strip().lower() or "auto"
+        channels = ("chrome", "msedge", None) if channel == "auto" else (None if channel == "chromium" else channel,)
+        logger.info("downloading PDF through the browser: %s", url)
+        try:
+            with sync_playwright() as driver:
+                browser, launch_error = None, None
+                for candidate in channels:
+                    try:
+                        browser = driver.chromium.launch(
+                            headless=browser_headless(), **({"channel": candidate} if candidate else {}),
+                        )
+                        break
+                    except Exception as exc:
+                        launch_error = exc
+                if browser is None:
+                    return None, f"browser did not start: {launch_error}"
+                try:
+                    context = browser.new_context(
+                        service_workers="block",
+                        **({"storage_state": self._browser_state} if self._browser_state else {}),
+                    )
+                    context.route("**/*", lambda route: (
+                        route.abort() if is_skippable_resource(route.request) else route.continue_()
+                    ))
+                    error = "the site did not return a PDF"
+                    for start in (("robots.txt", "") if self._browser_state else ("",)):
+                        page = context.new_page()
+                        try:
+                            page.goto(f"{parts.scheme}://{parts.netloc}/{start}", wait_until="commit",
+                                      timeout=self._browser_per_attempt_timeout_ms)
+                            if not start:
+                                self._wait_while_empty(page, lambda _url: True, Exception)
+                            if (urlsplit(page.url).hostname or "") != parts.hostname:
+                                error = "the site redirected to another host"
+                                continue
+                            encoded = page.evaluate(_DOWNLOAD_JS, [url, config.MAX_CONTENT_BYTES])
+                        except Exception as exc:
+                            error = f"playwright error: {str(exc).splitlines()[0][:200]}"
+                            continue
+                        content = base64.b64decode(encoded or "")
+                        if content[:5] == b"%PDF-":
+                            self._browser_state = context.storage_state()
+                            return content, None
+                    return None, error
+                finally:
+                    browser.close()
+        except Exception as exc:
+            return None, f"playwright error: {str(exc).splitlines()[0][:200]}"
+
+    @staticmethod
+    def _wait_while_empty(page: Any, in_scope_fn, on_error: type[Exception]) -> str | None:
+        """Keep waiting while the page has no text and no links; None if it stays so.
+
+        Read from outside the page, so it survives the reload that follows a
+        site's JavaScript check.
+        """
+        step_ms = 500
+        for _ in range(max(1, config.BROWSER_EMPTY_PAGE_EXTRA_MS // step_ms)):
+            page.wait_for_timeout(step_ms)
+            try:
+                if is_empty_page(page.content()):
+                    continue
+                page.wait_for_timeout(1500)  # content has started; let it finish
+                html = page.content()
+            except on_error:  # in the middle of a reload
+                continue
+            if not in_scope_fn(page.url):
+                return None
+            if not is_empty_page(html):
+                return html
+        return None
+
     def _render_with_playwright(
         self, url: str, *, menu_links: list[dict[str, Any]] | None = None,
     ) -> tuple[str | None, str | None]:
@@ -1107,7 +1301,7 @@ class Fetcher:
                     launch_options = {"channel": candidate} if candidate else {}
                     try:
                         browser = driver.chromium.launch(
-                            headless=True, timeout=int(self._browser_per_attempt_timeout_ms), **launch_options,
+                            headless=browser_headless(), timeout=int(self._browser_per_attempt_timeout_ms), **launch_options,
                         )
                         break
                     except PlaywrightError as exc:
@@ -1129,7 +1323,7 @@ class Fetcher:
                     except Exception:
                         pass
                     return driver.chromium.launch(
-                        headless=True, timeout=int(self._browser_per_attempt_timeout_ms), **launch_options,
+                        headless=browser_headless(), timeout=int(self._browser_per_attempt_timeout_ms), **launch_options,
                     )
 
                 try:
@@ -1153,6 +1347,7 @@ class Fetcher:
                                 accept_downloads=False,
                                 service_workers="block",
                                 viewport={"width": 1280, "height": 720},
+                                **({"storage_state": self._browser_state} if self._browser_state else {}),
                             )
                             page = context.new_page()
 
@@ -1166,6 +1361,8 @@ class Fetcher:
                                     console_logs.append(f"[{msg.type}] {msg.text}")
 
                             def on_request_failed(request):
+                                if is_skippable_resource(request):
+                                    return  # we skipped it ourselves
                                 failed_requests.append({
                                     "url": request.url,
                                     "resource_type": request.resource_type,
@@ -1187,6 +1384,8 @@ class Fetcher:
                             def keep_navigation_in_scope(route):
                                 request = route.request
                                 if request.is_navigation_request() and (exploring or not in_scope(request.url)):
+                                    route.abort()
+                                elif is_skippable_resource(request):
                                     route.abort()
                                 elif exploring and request.method not in {"GET", "HEAD"}:
                                     # Only while hovering/clicking menus: a click
@@ -1237,6 +1436,17 @@ class Fetcher:
                                 inflight=inflight,
                             )
 
+                            if html is not None and is_empty_page(html):
+                                html = self._wait_while_empty(page, in_scope, PlaywrightError)
+                                if html is None:
+                                    last_error = EMPTY_PAGE_ERROR
+                                    logger.warning("%s: %s", last_error, url)
+                                    if diag_dir:
+                                        self._save_browser_diagnostics(
+                                            diag_dir, page, url, attempt, console_logs, failed_requests, page_errors
+                                        )
+                                    break
+
                             if html is None:
                                 last_error = readiness_error or f"content readiness check failed (attempt {attempt + 1})"
                                 logger.info("%s for %s", last_error, url)
@@ -1244,6 +1454,14 @@ class Fetcher:
                                 # Small delay before retry
                                 time.sleep(1.0)
                                 continue
+
+                            try:
+                                state = context.storage_state()
+                                self._browser_state = state if isinstance(state, dict) else None
+                            except Exception:  # a convenience; never fail a page over it
+                                pass
+
+                            landed_url = page.url if isinstance(page.url, str) else None
 
                             # Success - capture diagnostics if enabled
                             if diag_dir:
@@ -1256,11 +1474,18 @@ class Fetcher:
                                 if not is_access_denied(html_to_text(html), len(initial_links)):
                                     exploring = True
                                     menu_links.extend(self._discover_browser_menu_links(page, page.url, PlaywrightError))
+                                    known = {link["key"] for link in menu_links}
+                                    menu_links.extend(
+                                        link for link in self._discover_card_button_links(page, page.url)
+                                        if link["key"] not in known
+                                    )
 
                             if len(html.encode("utf-8")) > config.MAX_CONTENT_BYTES:
                                 return None, "rendered page exceeds the response limit"
 
                             self._timing["browser_render_s"] += time.monotonic() - attempt_started
+                            if landed_url:
+                                self._landed[url] = landed_url
                             return html, None
 
                         except PlaywrightError as exc:
@@ -1527,8 +1752,11 @@ class Fetcher:
 
         try:
             # Screenshot
-            screenshot_path = diag_dir / f"{safe_url}_attempt{attempt}_{timestamp}.png"
-            page.screenshot(path=str(screenshot_path), full_page=True)
+            # Only for a page that came out thin. Taken on every page, with
+            # Playwright's 30 s default, it cost up to 30 s per page.
+            if len(html_to_text(page.content())) < config.ESCALATE_MIN_TEXT_CHARS:
+                screenshot_path = diag_dir / f"{safe_url}_attempt{attempt}_{timestamp}.png"
+                page.screenshot(path=str(screenshot_path), timeout=config.BROWSER_SCREENSHOT_TIMEOUT_MS)
         except Exception:
             pass
 
@@ -1697,6 +1925,102 @@ class Fetcher:
 
 
 BLOCKED_ERROR_PREFIX = "blocked by site protection:"
+EMPTY_PAGE_ERROR = "page stayed empty in the browser (no text, no links)"
+
+_DOWNLOAD_JS = """async ([url, limit]) => {
+    const response = await fetch(url, { credentials: 'same-origin', signal: AbortSignal.timeout(30000) });
+    if (!response.ok) return '';
+    const blob = await response.blob();
+    if (blob.size > limit) return '';
+    return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });
+}"""
+
+# Returns [{url, label}] for buttons such as "Find more" that navigate by script.
+_CARD_BUTTONS_JS = """async (generic) => {
+    if (!window.navigation) return [];
+    const clean = s => (s || '').replace(/\\s+/g, ' ').trim();
+    const isGeneric = el => generic.includes(
+        clean(el.textContent).replace(/[\\s.>»›…]+$/, '').toLowerCase());
+    const action = /log ?in|log ?out|sign|apply|register|submit|pay|buy|purchase|تسجيل|دخول|خروج|قدم|تقديم|ادفع|شراء/i;
+    const all = Array.from(document.querySelectorAll('button, [role="button"]'))
+        .filter(b => !b.disabled && !b.closest('a[href]'));
+    const cards = all.filter(b => isGeneric(b) && !b.closest('header, nav, footer'));
+    const entries = all.filter(b => {
+        const text = clean(b.textContent);
+        return b.closest('li') && !isGeneric(b) && text.length > 2 && text.length < 60 && !action.test(text);
+    });
+    const buttons = cards.slice(0, 15).concat(entries.slice(0, 40));
+    const labelOf = button => {
+        if (!isGeneric(button)) return clean(button.textContent);
+        for (let el = button.parentElement, i = 0; el && el !== document.body && i < 6; el = el.parentElement, i++) {
+            if (Array.from(el.querySelectorAll('button, [role="button"]')).filter(isGeneric).length > 1) break;
+            const heading = Array.from(el.querySelectorAll('h1,h2,h3,h4,h5,h6'))
+                .map(h => clean(h.textContent)).find(Boolean);
+            if (heading) return heading;
+        }
+        return '';
+    };
+    let target = null;
+    const record = event => {
+        target = event.destination.url;
+        if (event.cancelable) event.preventDefault();
+    };
+    const realOpen = window.open;
+    window.open = url => { target = url ? new URL(url, location.href).href : null; return null; };
+    navigation.addEventListener('navigate', record);
+    const found = [];
+    try {
+        const deadline = Date.now() + 5000;
+        for (const button of buttons) {
+            if (Date.now() > deadline) break;
+            const label = labelOf(button);
+            if (!label || !button.isConnected) continue;
+            target = null;
+            button.click();
+            for (let i = 0; i < 4 && !target; i++) await new Promise(r => setTimeout(r, 25));
+            if (target) found.push({ url: target, label: label.slice(0, 180) });
+        }
+    } finally {
+        navigation.removeEventListener('navigate', record);
+        window.open = realOpen;
+    }
+    return found;
+}"""
+
+
+def browser_headless() -> bool:
+    """Hidden by default; BM_BROWSER_HEADLESS=false shows the window, for debugging."""
+    return os.environ.get("BM_BROWSER_HEADLESS", "").strip().lower() not in ("0", "false", "no")
+
+
+def is_skippable_resource(request: Any) -> bool:
+    """Pictures, fonts and video: slow to load and never read by the agent."""
+    kind = getattr(request, "resource_type", "")
+    if kind in config.BROWSER_SKIP_RESOURCE_TYPES:
+        return True
+    if kind != "image":
+        return False
+    path = urlsplit(request.url).path.lower()
+    return config.MEDIA_PATH_MARKER in path or any(path.endswith(e) for e in config.IMAGE_EXTENSIONS)
+
+
+def is_empty_page(raw_html: str) -> bool:
+    """Nothing in the body: a page that has not loaded yet, or never will.
+
+    The <title> does not count. A page stuck on a slow script in its <head>
+    has a title and no body at all (seen on NBE and CIB).
+    """
+    body = make_soup(raw_html).body if raw_html else None
+    if body is None:
+        return True
+    for tag in body(["script", "style", "noscript", "template", "svg"]):
+        tag.decompose()
+    return not _clean_inline(body.get_text(" ", strip=True)) and not body.select("[href]")
 
 
 def is_access_denied(text: str, link_count: int) -> bool:

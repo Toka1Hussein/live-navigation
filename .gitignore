@@ -9,3 +9,4 @@ qdrant_data/
 qdrant_test_data/
 pdf_out.txt
 .pytest_cache/
+.venv/

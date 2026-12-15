@@ -99,6 +99,7 @@ ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY"
 # GROQ_MODEL: str | None = "llama-3.3-70b-versatile"
 GROQ_MODEL: str | None = "openai/gpt-oss-120b"
 GROQ_MAX_TOKENS = 4096
+GROQ_SHORT_REPLY_TOKENS = 1536  # link choices; repeated in full if cut off
 
 # Gemini. The free tier's usual workhorse; override if your quota differs.
 GEMINI_MODEL = "gemini-3.5-flash-lite"
@@ -150,6 +151,7 @@ MIN_CONFIDENCE = 0.0
 LLM_MAX_ATTEMPTS = 4          # total attempts, i.e. 3 retries
 LLM_RETRY_BACKOFF_S = 2.0     # doubled each attempt
 LLM_RETRY_MAX_BACKOFF_S = 30.0
+LLM_RETRY_MAX_REQUESTED_S = 65.0  # when the provider names the wait (per-minute limits)
 
 # Worth retrying: overload, rate limiting, gateway and timeout failures.
 LLM_TRANSIENT_STATUS: frozenset[int] = frozenset({408, 409, 425, 429, 500, 502, 503, 504})

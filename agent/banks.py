@@ -39,6 +39,7 @@ def _load_banks() -> tuple[Bank, ...]:
         Bank(entry["name"], entry["homepage"], tuple(entry["aliases"]),
              entry.get("localized_homepages", {}), entry.get("kind", "bank"))
         for entry in entries
+        if entry.get("enabled", True)  # "enabled": false takes a bank out without deleting it
     )
 
 

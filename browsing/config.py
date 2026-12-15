@@ -129,6 +129,16 @@ BROWSER_MAX_TOTAL_MS = 30000
 BROWSER_PER_ATTEMPT_TIMEOUT_MS = 15000
 # Maximum browser render attempts per page
 BROWSER_MAX_ATTEMPTS = 2
+# Some sites first answer with an empty page whose script checks the browser and
+# then reloads into the real one. While the page has no text and no links at
+# all, keep waiting this much longer before giving up on it (ms).
+BROWSER_EMPTY_PAGE_EXTRA_MS = 25000
+# A diagnostic screenshot must never hold up a run (Playwright's default is 30 s).
+BROWSER_SCREENSHOT_TIMEOUT_MS = 3000
+# Pictures, fonts and video are never an answer. Not downloading them makes a
+# page load much faster. Other image requests are left alone, because some
+# sites' own page checks use them.
+BROWSER_SKIP_RESOURCE_TYPES: frozenset[str] = frozenset({"font", "media"})
 # Enable diagnostic capture on browser failure
 BROWSER_CAPTURE_DIAGNOSTICS = True
 # Directory for browser diagnostics (screenshots, console logs, network logs)
@@ -223,6 +233,16 @@ URL_SCHEME_PREFIXES: frozenset[str] = frozenset({"en", "home"})
 # Some links wrap a heading *and* a description; the combined text is useful
 # context for the planner but must not blow up the prompt.
 MAX_LABEL_CHARS = 180
+# Link and button texts that say nothing about where they lead. On these the
+# heading of the surrounding card is used as the label instead.
+GENERIC_LINK_LABELS: frozenset[str] = frozenset(
+    {
+        "more", "read more", "find more", "find out more", "learn more", "know more",
+        "click here", "here", "see more", "view more", "show more", "details", "more details", "view details",
+        "المزيد", "اقرأ المزيد", "اقرا المزيد", "اعرف المزيد", "لمعرفة المزيد",
+        "اضغط هنا", "هنا", "عرض المزيد", "التفاصيل", "عرض التفاصيل", "المزيد من التفاصيل",
+    }
+)
 
 # A refusal can be returned with HTTP 200 and a minimal navigation menu.
 WAF_BLOCK_MARKERS: tuple[str, ...] = (

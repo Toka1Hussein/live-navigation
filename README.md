@@ -41,6 +41,8 @@ Before a demo, check which bank websites the agent can open today (see [Checking
 .\.venv\Scripts\python.exe scripts/check_all_banks.py
 ```
 
+On Windows, `run.bat` does the setup above when needed and starts the app. `scripts/probe_browser.py` compares a plain browser with the Fetcher when a bank page comes back empty.
+
 ## Try a query
 
 | Question | Expected flow |
@@ -62,7 +64,7 @@ Before a demo, check which bank websites the agent can open today (see [Checking
 | Arab International Bank | AIB, المصرف العربي الدولي | [AIB](https://www.aib.com.eg/) |
 | Arab African International Bank | AAIB, البنك العربي الأفريقي | [AAIB Egypt](https://www.aaib.com/eg) |
 
-The current registry has 37 entries: 36 banks and the Central Bank of Egypt. [`agent/bank_sites.json`](agent/bank_sites.json) holds names, aliases and public homepage URLs, including a localized homepage where configured. Each entry can carry `"kind": "central_bank"` (only the CBE has it); the planner then treats the site as a regulator that publishes rates, inflation and statistics, not products. To extend coverage, add a bank to that registry, test its aliases and a representative query, and run `scripts/check_all_banks.py --only "<name>"`. Product routes are discovered during navigation. All registered banks use the same navigation pipeline.
+The current registry has 37 active entries: 36 banks (including onebank) and the Central Bank of Egypt. Citibank Egypt is switched off with `"enabled": false`; delete that line to bring it back. [`agent/bank_sites.json`](agent/bank_sites.json) holds names, aliases and public homepage URLs, including a localized homepage where configured. Each entry can carry `"kind": "central_bank"` (only the CBE has it); the planner then treats the site as a regulator that publishes rates, inflation and statistics, not products. To extend coverage, add a bank to that registry, test its aliases and a representative query, and run `scripts/check_all_banks.py --only "<name>"`. Product routes are discovered during navigation. All registered banks use the same navigation pipeline.
 
 An explicit bank in the latest question determines the live lookup. The session can supply the bank for a genuine follow-up. If the API cannot identify a bank, the chat asks for its name. For a comparison, each bank is researched within its own site scope, so evidence from one bank cannot stand in for another.
 
@@ -89,6 +91,8 @@ Install Playwright into the same Python environment as Uvicorn. Set one of these
 | `chrome` | Uses installed Google Chrome. |
 | `msedge` | Uses installed Microsoft Edge. |
 | `chromium` | Uses Playwright Chromium. Install it with the quick-start command. |
+
+`BM_BROWSER_HEADLESS=true` (the default) keeps the browser window hidden; `false` shows it, for debugging.
 
 ### How a page is opened
 
@@ -156,6 +160,19 @@ Start Uvicorn first, then in a second terminal:
 ```
 
 Each question runs in a new conversation, one at a time, with a 5-second pause (`--pause`). The Excel file is saved after every question. Twenty questions can use up to about 240 model calls, so a free model quota may run out part-way; those rows show `error` with the reason.
+
+## Evaluating 50 questions across all banks
+
+`scripts/eval_50.py` asks the 50 questions in `scripts/eval_50_questions.csv`. Each is about one bank; together they cover all 37 banks and exchange rates, loans, cards, accounts, certificates, deposits and corporate services. Start the app, then:
+
+```powershell
+.\run_eval.bat                    # the 50 questions
+.\run_eval.bat --limit 3          # a quick try
+.\run_eval.bat --category cards   # one topic
+.\run_eval.bat --resume           # continue the last stopped run
+```
+
+The Excel file has every answer with its time, `accuracy_%`, `from_website_%` and `relevance_%`, and totals by topic and by bank. The top of the script explains the scoring.
 
 ## Models and configuration
 

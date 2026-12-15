@@ -18,7 +18,7 @@ each step took while it works.
 
 ## Scope
 
-- **37 entries:** 36 banks and the Central Bank of Egypt (CBE). Each has a name,
+- **37 active entries:** 36 banks, including onebank, and the Central Bank of Egypt (CBE). Citibank Egypt is switched off (`"enabled": false`). Each has a name,
   Arabic and English aliases, a homepage, and optionally a localized homepage.
   The CBE is marked `"kind": "central_bank"`.
 - **Single-bank questions and comparisons.** In a comparison each bank is

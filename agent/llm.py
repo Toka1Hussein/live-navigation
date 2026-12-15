@@ -127,7 +127,16 @@ def _retry_after(exc: Exception) -> float | None:
         if match:
             return float(match.group(1))
     match = re.search(r'"retryDelay"\s*:\s*"([\d.]+)s"', str(exc))
-    return float(match.group(1)) if match else None
+    if match:
+        return float(match.group(1))
+    # Groq says it in words: "Please try again in 21.63s" / "in 1m5.2s" / "in 450ms".
+    match = re.search(r"try again in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)(ms|s))?", str(exc))
+    if not match or not any(match.groups()[:3]):
+        return None
+    hours, minutes, amount, unit = match.groups()
+    seconds = float(amount or 0) / (1000 if unit == "ms" else 1)
+    # A little extra, so the retry does not land just before the window opens.
+    return int(hours or 0) * 3600 + int(minutes or 0) * 60 + seconds + 0.5
 
 
 def _is_daily_quota(quota_id: str) -> bool:
@@ -165,6 +174,8 @@ def _as_llm_error(exc: Exception, provider: str) -> LLMError:
     # A per-day quota does not refill in seconds, so backing off inside a run
     # only spends time to fail anyway. Per-minute quotas are worth waiting out.
     daily = [quota for quota in quota_ids if _is_daily_quota(quota)]
+    if not daily and status == 429 and re.search(r"(tokens|requests) per day", str(exc)):
+        daily = ["per day"]
     if daily:
         return LLMError(
             f"{provider} quota exhausted for the day (quotaId={daily[0]}). Retrying will "
@@ -225,7 +236,11 @@ def retry_api_call(
                 requested
                 if requested is not None
                 else config.LLM_RETRY_BACKOFF_S * (2 ** (attempt - 1)),
-                config.LLM_RETRY_MAX_BACKOFF_S,
+                # The server knows when a per-minute limit reopens; giving up
+                # earlier than it asked only guarantees another refusal.
+                config.LLM_RETRY_MAX_REQUESTED_S
+                if requested is not None and requested <= config.LLM_RETRY_MAX_REQUESTED_S
+                else config.LLM_RETRY_MAX_BACKOFF_S,
             )
             source = "server-requested" if requested is not None else "exponential"
             if requested is not None and requested > delay:
@@ -781,6 +796,11 @@ def _groq_schema_unsupported(error: LLMError) -> bool:
     return "json_schema" in message or "structured output" in message or "response_format" in message
 
 
+def _finish_is_length(response: Any) -> bool:
+    choices = getattr(response, "choices", None) or []
+    return bool(choices) and getattr(choices[0], "finish_reason", None) == "length"
+
+
 class GroqLLMClient(_TimedClient):
     """Groq adapter using an account-available configured model.
 
@@ -878,8 +898,14 @@ class GroqLLMClient(_TimedClient):
 
         self.calls += 1
         use_schema = schema is not None and self._structured_output
+        # Groq counts the reserved reply size against the per-minute limit. A
+        # link choice is one short JSON object, so it reserves less.
+        small = "choice" in ((schema or {}).get("properties") or {})
+        limit = min(self.max_tokens, config.GROQ_SHORT_REPLY_TOKENS) if small else self.max_tokens
         try:
-            response = self._send(client, model, messages, schema, use_schema)
+            response = self._send(client, model, messages, schema, use_schema, limit)
+            if limit < self.max_tokens and _finish_is_length(response):
+                response = self._send(client, model, messages, schema, use_schema, self.max_tokens)
         except LLMError as exc:
             if not use_schema or not _groq_schema_unsupported(exc):
                 raise
@@ -891,7 +917,7 @@ class GroqLLMClient(_TimedClient):
                 "Groq model=%s does not support JSON Schema; using JSON Object Mode for this run",
                 model,
             )
-            response = self._send(client, model, messages, schema, False)
+            response = self._send(client, model, messages, schema, False, self.max_tokens)
 
         choices = getattr(response, "choices", None) or []
         message = getattr(choices[0], "message", None) if choices else None
@@ -907,11 +933,12 @@ class GroqLLMClient(_TimedClient):
         messages: list[dict[str, str]],
         schema: dict | None,
         use_schema: bool,
+        max_tokens: int,
     ) -> Any:
         request: dict[str, Any] = {
             "model": model,
             "messages": messages,
-            "max_tokens": self.max_tokens,
+            "max_tokens": max_tokens,
         }
         schema_mode = "off"
         if schema is not None:

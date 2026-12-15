@@ -1,0 +1,51 @@
+id,category,needs,bank,question
+1,Exchange rates,fx,National Bank of Egypt,سعر صرف الدولار في {bank}؟
+2,Exchange rates,fx,Banque Misr,سعر صرف الدولار في {bank}؟
+3,Exchange rates,fx,CIB,سعر صرف اليورو في {bank}؟
+4,Exchange rates,fx,QNB Egypt,أسعار العملات في {bank}؟
+5,Exchange rates,fx,Central Bank of Egypt,سعر صرف الدولار في {bank}؟
+6,Exchange rates,fx,Faisal Islamic Bank of Egypt,سعر صرف الريال السعودي في {bank}؟
+7,Exchange rates,fx,SAIB Bank,What is the US dollar exchange rate at {bank}?
+8,Exchange rates,fx,Suez Canal Bank,سعر صرف الجنيه الإسترليني في {bank}؟
+9,Loans,types,Banque Misr,إيه أنواع القروض في {bank}؟
+10,Loans,percent,National Bank of Egypt,سعر الفايدة على القرض الشخصي في {bank}؟
+11,Loans,types+percent,ALEXBANK,إيه أنواع القروض الشخصية في {bank} والفايدة كام؟
+12,Loans,types+percent,Housing and Development Bank,إيه برامج التمويل العقاري في {bank} والفايدة كام؟
+13,Loans,types+percent,Al Ahli Bank of Kuwait - Egypt,قرض السيارة في {bank} أنواعه وفايدته كام؟
+14,Loans,types+percent,Credit Agricole Egypt,What loans does {bank} offer and what are the interest rates?
+15,Loans,types,Agricultural Bank of Egypt,إيه أنواع القروض في {bank}؟
+16,Loans,amount,Egyptian Arab Land Bank,أقصى مبلغ ومدة للقرض الشخصي في {bank}؟
+17,Cards,types,CIB,إيه أنواع كروت الائتمان في {bank}؟
+18,Cards,amount,Banque Misr,المصاريف السنوية لكروت الائتمان في {bank} كام؟
+19,Cards,types,National Bank of Egypt,إيه أنواع البطاقات في {bank}؟
+20,Cards,types,HSBC Egypt,What credit cards does {bank} offer?
+21,Cards,percent,QNB Egypt,سعر الفايدة على كروت الائتمان في {bank} كام؟
+22,Cards,types,Mashreq Egypt,What cards does {bank} offer and what are their benefits?
+23,Cards,types,Arab African International Bank,إيه أنواع بطاقات الائتمان في {bank}؟
+24,Cards,types,Abu Dhabi Commercial Bank - Egypt,إيه كروت الخصم والائتمان المتاحة في {bank}؟
+25,Accounts,types,Banque du Caire,إيه أنواع الحسابات في {bank}؟
+26,Accounts,types+percent,Emirates NBD Egypt,What savings accounts does {bank} offer and what interest do they pay?
+27,Accounts,types,onebank,إيه أنواع الحسابات في {bank}؟
+28,Accounts,types,EGBANK,إيه حسابات الشباب في {bank}؟
+29,Accounts,percent,Arab Bank Egypt,العائد على حساب التوفير في {bank} كام؟
+30,Accounts,amount,National Bank of Kuwait - Egypt,الحد الأدنى لفتح حساب في {bank} كام؟
+31,Accounts,types,CIB,What types of accounts does {bank} offer?
+32,Certificates,types+percent,National Bank of Egypt,إيه أنواع الشهادات في {bank} والعائد كام؟
+33,Certificates,percent,Banque Misr,أعلى عائد على شهادة ادخار في {bank} كام؟
+34,Certificates,types+percent,Arab International Bank,إيه أنواع شهادات الادخار في {bank} والعائد كام؟
+35,Certificates,types+percent,FABMISR,What certificates of deposit does {bank} offer and what are the rates?
+36,Certificates,percent,Bank NXT,عائد الشهادة الثلاثية في {bank} كام؟
+37,Certificates,types+percent,Al Baraka Bank Egypt,إيه شهادات الادخار في {bank} والعائد كام؟
+38,Certificates,types+percent,QNB Egypt,إيه شهادات الدولار في {bank} والعائد كام؟
+39,Deposits,percent,MIDBANK,سعر العائد على الودائع لأجل في {bank} كام؟
+40,Deposits,types+percent,Kuwait Finance House Egypt,إيه أنواع الودائع في {bank} والعائد كام؟
+41,Deposits,types+percent,Abu Dhabi Islamic Bank - Egypt,إيه الودائع المتاحة في {bank} والعائد كام؟
+42,Deposits,percent,CIB,What are the time deposit rates at {bank}?
+43,Deposits,amount,The United Bank,الحد الأدنى لفتح وديعة في {bank} كام؟
+44,Deposits,percent,Banque du Caire,عائد الوديعة لأجل في {bank} كام؟
+45,Deposits,percent,ALEXBANK,عائد الودائع بالدولار في {bank} كام؟
+46,Corporate,types,Bank ABC Egypt,What corporate loans does {bank} offer?
+47,Corporate,types,EBank,إيه خدمات تمويل التجارة للشركات في {bank}؟
+48,Corporate,types+percent,Industrial Development Bank,إيه قروض المشروعات الصغيرة والمتوسطة في {bank} والفايدة كام؟
+49,Corporate,types,Attijariwafa Bank Egypt,إيه قروض وخدمات الشركات في {bank}؟
+50,Corporate,types,Standard Chartered Egypt,What corporate banking services does {bank} offer?

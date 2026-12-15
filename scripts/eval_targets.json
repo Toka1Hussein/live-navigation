@@ -1,0 +1,16 @@
+{
+  "_help": "The systems to compare. Live Navigation needs only its address. For BM Insight fill in the request its Research assistant makes: open BM Insight in Chrome, press F12, Network tab, ask any question, click the request that appears, and copy its URL path, method and JSON body here. {question} is replaced by each question.",
+  "Live Navigation": {
+    "type": "live-navigation",
+    "base": "http://127.0.0.1:8002"
+  },
+  "BM Insight": {
+    "type": "http-json",
+    "base": "http://127.0.0.1:8000",
+    "method": "POST",
+    "path": "/api/FILL-ME",
+    "body": {"question": "{question}"},
+    "answer_field": "answer",
+    "timeout_s": 300
+  }
+}

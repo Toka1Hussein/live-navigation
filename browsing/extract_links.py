@@ -353,6 +353,42 @@ def _first_attr(el: Tag, names: Iterable[str]) -> str:
     return ""
 
 
+def is_generic_label(text: str) -> bool:
+    """True for "More", "Read more", "المزيد"...: a label that names no destination."""
+    return _clean_text(text).strip(" .>»›…").casefold() in config.GENERIC_LINK_LABELS
+
+
+def _card_heading(el: Tag) -> str:
+    """Heading of the card a generic link sits in, or "" when that is unclear.
+
+    Climbs only while the container holds a single heading, so a link is never
+    given the title of the card next to it.
+    """
+    for depth, parent in enumerate(el.parents):
+        if depth >= 5 or parent.name in ("body", "html", "[document]"):
+            return ""
+        headings = [
+            text for text in (
+                _clean_text(h.get_text(" ", strip=True))
+                for h in parent.find_all(["h1", "h2", "h3", "h4", "h5", "h6"])
+            ) if text
+        ]
+        if len(headings) == 1:
+            return headings[0]
+        if headings:
+            return ""
+    return ""
+
+
+def _sentence_around(el: Tag, text: str) -> str:
+    """"For loan fees click here": the sentence says what the link alone does not."""
+    parent = el.parent
+    if parent is None or parent.name in ("body", "html", "[document]"):
+        return ""
+    sentence = _clean_text(parent.get_text(" ", strip=True))
+    return sentence if len(text) + 5 < len(sentence) <= config.MAX_LABEL_CHARS else ""
+
+
 def _label_with_origin(el: Tag, url: str) -> tuple[str, str]:
     """The fallback chain, with the winning step reported for dedupe ranking.
 
@@ -363,6 +399,14 @@ def _label_with_origin(el: Tag, url: str) -> tuple[str, str]:
     """
     text = _clean_text(el.get_text(" ", strip=True))
     if text:
+        if is_generic_label(text):
+            # "Click here" is part of a sentence; "More" belongs to a card.
+            finders = (_card_heading(el), _sentence_around(el, text))
+            if "here" in text.casefold() or "هنا" in text:
+                finders = finders[::-1]
+            heading_text = finders[0] or finders[1]
+            if heading_text:
+                return _cap(heading_text), "heading"
         return _cap(text), "text"
 
     # Safety net for markup where the anchor's own text extraction comes back

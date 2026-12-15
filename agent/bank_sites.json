@@ -448,7 +448,8 @@
       "سيتي بنك",
       "سيتي بنك مصر",
       "بنك سيتي"
-    ]
+    ],
+    "enabled": false
   },
   {
     "name": "Arab Bank Egypt",
@@ -486,6 +487,21 @@
       "بنك ستاندرد تشارترد",
       "ستاندرد تشارترد",
       "بنك ستاندرد تشارترد مصر"
+    ]
+  },
+  {
+    "name": "onebank",
+    "homepage": "https://www.onebank.eg/",
+    "aliases": [
+      "onebank",
+      "one-bank",
+      "onebank egypt",
+      "one bank egypt",
+      "misr digital innovation",
+      "وان بنك",
+      "ون بنك",
+      "وانبنك",
+      "مصر للابتكار الرقمي"
     ]
   },
   {
